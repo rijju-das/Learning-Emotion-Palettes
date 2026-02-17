@@ -46,7 +46,7 @@ EMOTION_LABELS_EMOSET_NEW = {
 DATASET_NAME = "emoset_new"
 
 # Training variant: "base", "extended", or "attention"
-TRAIN_VARIANT = "extended"
+TRAIN_VARIANT = "attention"
 
 # Task mode: "auto", "multitask", or "emotion_only"
 TASK_MODE = "auto"
@@ -86,11 +86,21 @@ class PathsEmoSetNew:
 
 
 def get_paths():
-    if DATASET_NAME == "dvisa":
+    return get_paths_for(DATASET_NAME)
+
+
+def get_paths_for(dataset_name: str):
+    """Return dataset paths for a given dataset name.
+
+    This is useful for scripts that accept a `--dataset` flag (e.g., prototype building)
+    so they don't accidentally use paths from the global DATASET_NAME.
+    """
+
+    if dataset_name == "dvisa":
         return PathsDVisa()
-    if DATASET_NAME == "emoset_new":
+    if dataset_name == "emoset_new":
         return PathsEmoSetNew()
-    if DATASET_NAME == "emotion_ori":
+    if dataset_name == "emotion_ori":
         return PathsEmotionOri()
     return PathsEmotion6()
 

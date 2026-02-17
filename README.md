@@ -13,7 +13,7 @@ Core ideas implemented in code:
 	- **Color interventions** and **palette-transfer** (prototype palettes per emotion)
 	- **Palette/color importance** via ablation-style scoring
 
-## Repo layout (what the code is doing)
+## Repo layout 
 
 Most logic lives in `emotion_pipeline/`.
 

@@ -92,7 +92,7 @@ def main():
     cfg = AttentionModelConfig()
     device = cfg.device
     model = load_model(str(get_checkpoint_dir("attention") / "best_model.pt"), device=device, cfg=cfg)
-    x = load_and_preprocess_image(paths.img_root / "joy/2.jpg", image_size=cfg.image_size)
+    x = load_and_preprocess_image(paths.img_root / "amusement/amusement_00394.jpg", image_size=cfg.image_size)
     x = x.to(device)
     output_dir = get_output_dir("attention/xai")
     

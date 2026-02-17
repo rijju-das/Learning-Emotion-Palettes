@@ -1,0 +1,392 @@
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+from PIL import Image, ImageDraw, ImageFont
+from sklearn.cluster import KMeans
+from skimage.color import rgb2lab, lab2rgb
+from torchvision import transforms
+
+from ..attention_config import AttentionModelConfig
+from ..config import get_paths, get_paths_for, get_output_dir
+from ..dataset_registry import get_dataset_info
+from ..models.dinov2_multitask_extended import create_model
+from ..superpixel_extractor import SuperpixelPaletteExtractor
+
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+@dataclass
+class PrototypePalette:
+    centers_lab: np.ndarray
+    weights: np.ndarray
+    cov_diag: np.ndarray
+
+
+def build_eval_transform(image_size: int):
+    return transforms.Compose([
+        transforms.Resize(image_size + 32),
+        transforms.CenterCrop(image_size),
+    ])
+
+
+def build_tensor_transform():
+    return transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
+    ])
+
+
+def load_model(cfg: AttentionModelConfig, checkpoint_path: str | Path):
+    model = create_model(
+        model_type=cfg.model_type,
+        backbone_name=cfg.backbone_name,
+        dropout=cfg.dropout,
+        use_cls_plus_patchmean=True,
+        num_queries=cfg.num_queries,
+        num_heads=cfg.num_attention_heads,
+        num_emotions=cfg.num_emotions,
+        va_dims=cfg.va_dims,
+    )
+    model.load_state_dict(torch.load(checkpoint_path, map_location=cfg.device))
+    model = model.to(cfg.device)
+    model.eval()
+    return model
+
+
+def eval_emotion_logit(model, device, tensor: torch.Tensor, target_class: int) -> float:
+    with torch.no_grad():
+        logits, _ = model(tensor.to(device))
+    return float(logits[0, target_class].item())
+
+
+def compute_region_drops(
+    model,
+    device,
+    rgb01: np.ndarray,
+    lab: np.ndarray,
+    segments: np.ndarray,
+    target_class: int,
+    tensor_tf,
+) -> tuple[list[float], list[float]]:
+    base_tensor = tensor_tf(Image.fromarray((rgb01 * 255).astype(np.uint8))).unsqueeze(0)
+    baseline_score = eval_emotion_logit(model, device, base_tensor, target_class)
+
+    unique_ids = np.unique(segments)
+    total_pixels = segments.size
+    drops = []
+    areas = []
+
+    for seg_id in unique_ids:
+        mask = segments == seg_id
+        areas.append(float(mask.sum() / total_pixels))
+
+        lab_masked = lab.copy()
+        lab_masked[mask, 1] = 0
+        lab_masked[mask, 2] = 0
+        rgb_masked = np.clip(lab2rgb(lab_masked), 0, 1)
+
+        masked_tensor = tensor_tf(Image.fromarray((rgb_masked * 255).astype(np.uint8))).unsqueeze(0)
+        masked_score = eval_emotion_logit(model, device, masked_tensor, target_class)
+        drops.append(baseline_score - masked_score)
+
+    return drops, areas
+
+
+def collect_lab_samples(
+    lab: np.ndarray,
+    segments: np.ndarray,
+    top_ids: list[int],
+    max_pixels: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    mask = np.isin(segments, top_ids)
+    samples = lab[mask].reshape(-1, 3)
+    if samples.shape[0] > max_pixels:
+        idx = rng.choice(samples.shape[0], size=max_pixels, replace=False)
+        samples = samples[idx]
+    return samples
+
+
+def collect_weighted_lab_samples(
+    lab: np.ndarray,
+    segments: np.ndarray,
+    seg_ids: np.ndarray,
+    seg_weights: np.ndarray,
+    max_pixels: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    total_weight = float(seg_weights.sum())
+    if total_weight <= 0 or max_pixels <= 0:
+        return np.empty((0, 3), dtype=lab.dtype)
+
+    raw_counts = seg_weights / total_weight * max_pixels
+    counts = np.floor(raw_counts).astype(int)
+    remainder = max_pixels - int(counts.sum())
+    if remainder > 0:
+        frac = raw_counts - counts
+        order = np.argsort(-frac)
+        for idx in order[:remainder]:
+            counts[idx] += 1
+
+    samples_list = []
+    for seg_id, count in zip(seg_ids, counts):
+        if count <= 0:
+            continue
+        mask = segments == seg_id
+        pixels = lab[mask].reshape(-1, 3)
+        if pixels.shape[0] == 0:
+            continue
+        if count > pixels.shape[0]:
+            count = pixels.shape[0]
+        idx = rng.choice(pixels.shape[0], size=count, replace=False)
+        samples_list.append(pixels[idx])
+
+    if not samples_list:
+        return np.empty((0, 3), dtype=lab.dtype)
+    return np.vstack(samples_list)
+
+
+
+
+def load_prototypes(path: Path) -> dict[str, PrototypePalette]:
+    data = np.load(path, allow_pickle=True)
+    class_names = [str(x) for x in data["class_names"]]
+    palettes = {}
+    for name in class_names:
+        centers_key = f"{name}_centers"
+        weights_key = f"{name}_weights"
+        cov_key = f"{name}_cov_diag"
+        if centers_key not in data:
+            continue
+        palettes[name] = PrototypePalette(
+            centers_lab=data[centers_key],
+            weights=data[weights_key],
+            cov_diag=data[cov_key],
+        )
+    return palettes
+
+
+def transfer_image(
+    rgb01: np.ndarray,
+    segments: np.ndarray,
+    palette: PrototypePalette,
+    ab_strength: float,
+    chroma_scale: float,
+) -> np.ndarray:
+    lab = rgb2lab(rgb01)
+    out = lab.copy()
+
+    centers_ab = palette.centers_lab[:, 1:3]
+    for seg_id in np.unique(segments):
+        mask = segments == seg_id
+        region_lab = lab[mask]
+        if region_lab.shape[0] == 0:
+            continue
+        region_ab = region_lab[:, 1:3].mean(axis=0)
+        dists = np.linalg.norm(centers_ab - region_ab, axis=1)
+        target_idx = int(np.argmin(dists))
+        target_ab = centers_ab[target_idx]
+
+        new_ab = (1.0 - ab_strength) * region_lab[:, 1:3] + ab_strength * target_ab
+
+        if chroma_scale != 1.0:
+            src_chroma = np.sqrt(region_lab[:, 1] ** 2 + region_lab[:, 2] ** 2) + 1e-6
+            tgt_chroma = np.sqrt(target_ab[0] ** 2 + target_ab[1] ** 2) + 1e-6
+            scale = (tgt_chroma / src_chroma) * chroma_scale
+            new_ab = new_ab * scale[:, None]
+
+        out_region = out[mask]
+        out_region[:, 1:3] = new_ab
+        out[mask] = out_region
+
+    rgb_out = np.clip(lab2rgb(out), 0, 1)
+    return rgb_out
+
+
+def save_transfer_preview(output_dir: Path, rgb01: np.ndarray, posterized: np.ndarray, rgb_out: np.ndarray):
+    images = [
+        Image.fromarray((rgb01 * 255).astype(np.uint8)),
+        Image.fromarray((posterized * 255).astype(np.uint8)),
+        Image.fromarray((rgb_out * 255).astype(np.uint8)),
+    ]
+    w, h = images[0].size
+    preview = Image.new("RGB", (w * 3, h))
+    preview.paste(images[0], (0, 0))
+    preview.paste(images[1], (w, 0))
+    preview.paste(images[2], (w * 2, 0))
+    preview.save(output_dir / "transfer_preview.png")
+
+
+def save_multi_target_preview(output_dir: Path, rgb_out_list: list[np.ndarray], labels: list[str]):
+    if not rgb_out_list:
+        return
+    images = [Image.fromarray((rgb * 255).astype(np.uint8)) for rgb in rgb_out_list]
+    w, h = images[0].size
+    
+    # Create canvas with space for text labels below
+    text_height = 40
+    preview = Image.new("RGB", (w * len(images), h + text_height), color=(255, 255, 255))
+    
+    # Paste images
+    for idx, im in enumerate(images):
+        preview.paste(im, (w * idx, 0))
+    
+    # Draw text labels below each image
+    draw = ImageDraw.Draw(preview)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 16)
+    except (OSError, IOError):
+        font = ImageFont.load_default()
+    
+    for idx, label in enumerate(labels):
+        x = w * idx + w // 2
+        y = h + text_height // 2
+        # Draw text with center alignment
+        draw.text((x, y), label, fill=(0, 0, 0), font=font, anchor="mm")
+    
+    preview.save(output_dir / "transfer_preview_all5.png")
+
+
+def run_transfer(
+    cfg: AttentionModelConfig,
+    model,
+    image_path: Path,
+    prototype_path: Path,
+    target_emotion: str,
+    output_dir: Path,
+    n_segments: int,
+    n_clusters: int,
+    compactness: float,
+    ab_strength: float,
+    chroma_scale: float,
+):
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    palettes = load_prototypes(prototype_path)
+    if target_emotion not in palettes:
+        raise ValueError(f"Target emotion '{target_emotion}' not found in prototypes.")
+
+    img = Image.open(image_path).convert("RGB")
+    pre_tf = build_eval_transform(cfg.image_size)
+    img_proc = pre_tf(img)
+    rgb01 = np.asarray(img_proc).astype(np.float32) / 255.0
+
+    extractor = SuperpixelPaletteExtractor(
+        n_segments=n_segments,
+        n_clusters=n_clusters,
+        compactness=compactness,
+    )
+    rgb_tensor = torch.from_numpy(rgb01.transpose(2, 0, 1)).float()
+    _, _, _, _, segments, posterized = extractor.extract_palette(rgb_tensor)
+
+    rgb_out = transfer_image(
+        rgb01,
+        segments,
+        palette=palettes[target_emotion],
+        ab_strength=ab_strength,
+        chroma_scale=chroma_scale,
+    )
+
+    Image.fromarray((rgb01 * 255).astype(np.uint8)).save(output_dir / "original.png")
+    Image.fromarray((rgb_out * 255).astype(np.uint8)).save(output_dir / "transferred.png")
+    save_transfer_preview(output_dir, rgb01, posterized, rgb_out)
+
+    tensor_tf = build_tensor_transform()
+    base_tensor = tensor_tf(Image.fromarray((rgb01 * 255).astype(np.uint8))).unsqueeze(0)
+    out_tensor = tensor_tf(Image.fromarray((rgb_out * 255).astype(np.uint8))).unsqueeze(0)
+
+    with torch.no_grad():
+        base_logits, _ = model(base_tensor.to(cfg.device))
+        out_logits, _ = model(out_tensor.to(cfg.device))
+
+    base_pred = int(base_logits.argmax(dim=1).item())
+    out_pred = int(out_logits.argmax(dim=1).item())
+
+    report = {
+        "target_emotion": target_emotion,
+        "base_pred": base_pred,
+        "out_pred": out_pred,
+        "base_target_logit": float(base_logits[0, base_pred].item()),
+        "out_target_logit": float(out_logits[0, out_pred].item()),
+    }
+    with open(output_dir / "transfer_report.json", "w") as f:
+        json.dump(report, f, indent=2)
+
+
+def run_transfer_multi_preview(
+    cfg: AttentionModelConfig,
+    image_path: Path,
+    prototype_path: Path,
+    target_emotions: list[str],
+    output_dir: Path,
+    n_segments: int,
+    n_clusters: int,
+    compactness: float,
+    ab_strength: float,
+    chroma_scale: float,
+):
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    palettes = load_prototypes(prototype_path)
+    available = sorted(palettes.keys())
+    img = Image.open(image_path).convert("RGB")
+    pre_tf = build_eval_transform(cfg.image_size)
+    img_proc = pre_tf(img)
+    rgb01 = np.asarray(img_proc).astype(np.float32) / 255.0
+
+    extractor = SuperpixelPaletteExtractor(
+        n_segments=n_segments,
+        n_clusters=n_clusters,
+        compactness=compactness,
+    )
+    rgb_tensor = torch.from_numpy(rgb01.transpose(2, 0, 1)).float()
+    _, _, _, _, segments, _ = extractor.extract_palette(rgb_tensor)
+
+    rgb_out_list = []
+    labels = []
+    missing = []
+    for target_emotion in target_emotions:
+        if target_emotion not in palettes:
+            missing.append(target_emotion)
+            continue
+        rgb_out = transfer_image(
+            rgb01,
+            segments,
+            palette=palettes[target_emotion],
+            ab_strength=ab_strength,
+            chroma_scale=chroma_scale,
+        )
+        rgb_out_list.append(rgb_out)
+        labels.append(target_emotion)
+    print("Missing target emotions for preview:", missing)
+    if not rgb_out_list:
+        raise ValueError(
+            "No preview images generated: none of the requested target emotions were found in the prototype file.\n"
+            f"Requested: {target_emotions}\n"
+            f"Missing: {missing}\n"
+            f"Available in prototypes: {available}\n"
+            "Hint: make sure you are using a prototype file built for the same dataset/classes you are transferring."
+        )
+
+    save_multi_target_preview(output_dir, rgb_out_list, labels)
+
+
+__all__ = [
+    "PrototypePalette",
+    "build_eval_transform",
+    "build_tensor_transform",
+    "load_model",
+    "eval_emotion_logit",
+    "compute_region_drops",
+    "collect_lab_samples",
+    "load_prototypes",
+    "transfer_image",
+    "save_transfer_preview",
+    "save_multi_target_preview",
+    "run_transfer",
+    "run_transfer_multi_preview",
+]

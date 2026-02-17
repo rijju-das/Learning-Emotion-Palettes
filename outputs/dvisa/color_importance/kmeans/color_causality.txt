@@ -1,0 +1,23 @@
+======================================================================
+COLOR DIMENSION ANALYSIS
+======================================================================
+
+Original: score=1.4906 emotion=Excitement
+
+--- CHROMA (having color) ---
+no_chroma_L_only              : score=0.5308 drop=+0.9598
+half_chroma                   : score=1.0064 drop=+0.4842
+boost_chroma                  : score=1.5190 drop=-0.0284
+
+--- LUMINANCE (bright/dark) ---
+flat_luminance_ab_only        : score=2.5541 drop=-1.0635
+compress_luminance            : score=1.7731 drop=-0.2825
+invert_luminance              : score=1.4100 drop=+0.0806
+
+--- HUE (which color) ---
+hue_shift_30deg               : score=1.4135 drop=+0.0771
+hue_shift_60deg               : score=1.3184 drop=+0.1722
+hue_shift_180deg              : score=1.0218 drop=+0.4688
+
+--- OTHER ---
+grayscale                     : score=0.5323 drop=+0.9583

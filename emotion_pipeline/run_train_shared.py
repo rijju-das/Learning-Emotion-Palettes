@@ -104,7 +104,7 @@ def train_base(model, cfg: TrainConfig, train_loader, test_loader, task_mode: st
             checkpoint_dir=str(get_checkpoint_dir(checkpoint_name)),
         )
     else:
-        checkpoint_name = "emoset_emotion"
+        checkpoint_name = "base"
         trainer = EmotionTrainer(
             model,
             train_loader,
@@ -262,7 +262,7 @@ def train_extended_emotion_only(
     test_loader,
     class_weights,
 ):
-    checkpoint_dir = get_checkpoint_dir("extended_emoset")
+    checkpoint_dir = get_checkpoint_dir("extended")
     trainer = EmotionTrainer(
         model,
         train_loader,
@@ -412,7 +412,7 @@ def train_attention_emotion_only(
     test_loader,
     class_weights,
 ):
-    checkpoint_dir = get_checkpoint_dir("attention_emoset")
+    checkpoint_dir = get_checkpoint_dir("attention")
     trainer = EmotionTrainer(
         model,
         train_loader,
