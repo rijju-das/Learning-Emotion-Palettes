@@ -69,13 +69,15 @@ Dataset registration is in `emotion_pipeline/dataset_registry.py`.
 - `emotion_pipeline/eval/metrics.py`
 	- `accuracy`, `macro_f1`, `rmse_va`.
 
+
 ### Palette transfer & prototypes
 - `emotion_pipeline/run_palette_transfer.py`
-	- `build`: builds per-emotion prototype palettes (superpixel-based) from a dataset split.
-	- `transfer`: recolors a target image towards a target emotion’s prototype palette.
-	- Optionally generates a multi-emotion preview grid.
-- `emotion_pipeline/palette_transfer/prototype_palette.py`
-	- The core implementation of prototype building + palette transfer.
+    - `build`: builds per-emotion prototype palettes (global or regional) from a dataset split.
+    - `transfer`: recolors a target image towards all target emotions’ prototype palettes, saving a multi-emotion preview grid (composite only).
+    - Output directory is set automatically based on prototype type (global/regional).
+- All palette transfer and preview logic is unified in `emotion_pipeline/palette_transfer/importance_transfer.py`.
+- `emotion_pipeline/palette_transfer/prototype_palette.py` is legacy and not used for transfer/preview.
+- Visualization: `emotion_pipeline/visualize_prototypes.py` provides scripts to visualize and compare palette features (colorfulness, chroma, brightness, etc.) for journal-quality figures.
 
 ### XAI (explainability)
 - `emotion_pipeline/demo_xai.py`
@@ -145,25 +147,36 @@ python -m emotion_pipeline.run_emotion_eval \
 
 This prints `loss`, `acc`, and `macro-F1`.
 
+
 ### 3) Build palette prototypes + run palette transfer
 
 Build prototypes:
 
 ```bash
 python -m emotion_pipeline.run_palette_transfer build \
-	--dataset emoset_new \
-	--split train \
-	--output outputs/emoset_new/palette_prototypes/prototypes.npz
+    --dataset emoset_new \
+    --split train \
+    --output outputs/emoset_new/palette_prototypes/prototypes_global.npz
 ```
 
-Transfer palettes to a target emotion:
+Transfer palettes and generate a multi-emotion preview:
 
 ```bash
 python -m emotion_pipeline.run_palette_transfer transfer \
-	--prototype outputs/emoset_new/palette_prototypes/prototypes.npz \
-	--image amusement/amusement_06284.jpg \
-	--target_emotion sadness
+    --prototype outputs/emoset_new/palette_prototypes/prototypes_global.npz \
+    --image amusement/amusement_06284.jpg
 ```
+
+This will save a composite preview grid for all target emotions in an output directory automatically named by prototype type (e.g., `outputs/emoset_new/palette_transfer/transfer_global`).
+
+#### Visualize and compare palette features
+
+To visualize palette colorfulness, chroma, brightness, and other features for each emotion (for journal figures):
+
+```bash
+python emotion_pipeline/visualize_prototypes.py
+```
+This will save bar plots and radar plots comparing palette features across emotions.
 
 ### 4) Run XAI (attribution visualizations)
 
