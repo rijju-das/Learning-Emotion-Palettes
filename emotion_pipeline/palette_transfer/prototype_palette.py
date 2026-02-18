@@ -150,6 +150,152 @@ def collect_weighted_lab_samples(
     return np.vstack(samples_list)
 
 
+def build_prototypes(
+    model,
+    cfg: AttentionModelConfig,
+    dataset_name: str,
+    split: str,
+    output_path: Path,
+    n_segments: int,
+    n_clusters: int,
+    compactness: float,
+    topk_regions: int,
+    palette_k: int,
+    max_images_per_class: int,
+    max_pixels_per_class: int,
+    seed: int,
+):
+    info = get_dataset_info(dataset_name)
+    paths = get_paths_for(dataset_name)
+    csv_path = paths.train_csv if split == "train" else paths.test_csv
+
+    eval_tf = build_eval_transform(cfg.image_size)
+    tensor_tf = build_tensor_transform()
+
+    dataset = info.dataset_cls(
+        csv_path=str(csv_path),
+        img_root=str(paths.img_root),
+        transform=None,
+        use_scaled_va=True,
+    )
+
+    extractor = SuperpixelPaletteExtractor(
+        n_segments=n_segments,
+        n_clusters=n_clusters,
+        compactness=compactness,
+    )
+
+    rng = np.random.default_rng(seed)
+    class_names = info.class_names
+    class_samples: dict[int, list[np.ndarray]] = {i: [] for i in range(len(class_names))}
+    class_counts: dict[int, int] = {i: 0 for i in range(len(class_names))}
+
+    for idx in range(len(dataset)):
+        img, y, _ = dataset[idx]
+        y = int(y.item())
+        if class_counts[y] >= max_images_per_class:
+            continue
+
+        img_proc = eval_tf(img)
+        rgb01 = np.asarray(img_proc).astype(np.float32) / 255.0
+        lab = rgb2lab(rgb01)
+        rgb_tensor = torch.from_numpy(rgb01.transpose(2, 0, 1)).float()
+        _, _, _, _, segments, _ = extractor.extract_palette(rgb_tensor)
+
+        drops, areas = compute_region_drops(
+            model,
+            cfg.device,
+            rgb01,
+            lab,
+            segments,
+            target_class=y,
+            tensor_tf=tensor_tf,
+        )
+
+        unique_ids = np.unique(segments)
+        drops_arr = np.asarray(drops)
+        areas_arr = np.asarray(areas)
+        positive_mask = drops_arr > 0
+        if positive_mask.any():
+            pos_ids = unique_ids[positive_mask]
+            pos_weights = drops_arr[positive_mask] * areas_arr[positive_mask]
+            top_ids = [int(x) for x in pos_ids]
+        else:
+            top_ids = []
+
+        if top_ids:
+            top_mask = np.isin(unique_ids, top_ids)
+            seg_ids = unique_ids[top_mask]
+            seg_weights = drops_arr[top_mask] * areas_arr[top_mask]
+            samples = collect_weighted_lab_samples(
+                lab,
+                segments,
+                seg_ids=seg_ids,
+                seg_weights=seg_weights,
+                max_pixels=max_pixels_per_class,
+                rng=rng,
+            )
+        else:
+            samples = np.empty((0, 3), dtype=lab.dtype)
+        if samples.size > 0:
+            class_samples[y].append(samples)
+            class_counts[y] += 1
+
+    palettes = {}
+    for class_id, name in enumerate(class_names):
+        if len(class_samples[class_id]) == 0:
+            continue
+        samples = np.vstack(class_samples[class_id])
+        if samples.shape[0] > max_pixels_per_class:
+            idx = rng.choice(samples.shape[0], size=max_pixels_per_class, replace=False)
+            samples = samples[idx]
+
+        k = min(palette_k, samples.shape[0])
+        kmeans = KMeans(n_clusters=k, random_state=seed, n_init=10)
+        labels = kmeans.fit_predict(samples)
+        centers = kmeans.cluster_centers_
+
+        weights = np.zeros(k, dtype=np.float32)
+        cov_diag = np.zeros((k, 3), dtype=np.float32)
+        for i in range(k):
+            cluster_samples = samples[labels == i]
+            if cluster_samples.shape[0] == 0:
+                continue
+            weights[i] = float(cluster_samples.shape[0]) / float(samples.shape[0])
+            cov = np.var(cluster_samples, axis=0)
+            cov_diag[i] = cov
+
+        palettes[name] = PrototypePalette(
+            centers_lab=centers.astype(np.float32),
+            weights=weights.astype(np.float32),
+            cov_diag=cov_diag.astype(np.float32),
+        )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    npz_data = {
+        "class_names": np.array(class_names, dtype=object),
+        "dataset_name": dataset_name,
+    }
+    for name, palette in palettes.items():
+        npz_data[f"{name}_centers"] = palette.centers_lab
+        npz_data[f"{name}_weights"] = palette.weights
+        npz_data[f"{name}_cov_diag"] = palette.cov_diag
+
+    np.savez(output_path, **npz_data)
+    meta = {
+        "dataset_name": dataset_name,
+        "split": split,
+        "n_segments": n_segments,
+        "n_clusters": n_clusters,
+        "compactness": compactness,
+        "topk_regions": topk_regions,
+        "palette_k": palette_k,
+        "max_images_per_class": max_images_per_class,
+        "max_pixels_per_class": max_pixels_per_class,
+        "seed": seed,
+    }
+    with open(output_path.with_suffix(".json"), "w") as f:
+        json.dump(meta, f, indent=2)
 
 
 def load_prototypes(path: Path) -> dict[str, PrototypePalette]:
@@ -248,7 +394,7 @@ def save_multi_target_preview(output_dir: Path, rgb_out_list: list[np.ndarray], 
         # Draw text with center alignment
         draw.text((x, y), label, fill=(0, 0, 0), font=font, anchor="mm")
     
-    preview.save(output_dir / "transfer_preview_all5.png")
+    preview.save(output_dir / "transfer_preview_all.png")
 
 
 def run_transfer(
@@ -362,7 +508,8 @@ def run_transfer_multi_preview(
         )
         rgb_out_list.append(rgb_out)
         labels.append(target_emotion)
-    print("Missing target emotions for preview:", missing)
+    if missing:
+        print("Missing target emotions for preview:", missing)
     if not rgb_out_list:
         raise ValueError(
             "No preview images generated: none of the requested target emotions were found in the prototype file.\n"
@@ -383,6 +530,7 @@ __all__ = [
     "eval_emotion_logit",
     "compute_region_drops",
     "collect_lab_samples",
+    "build_prototypes",
     "load_prototypes",
     "transfer_image",
     "save_transfer_preview",
