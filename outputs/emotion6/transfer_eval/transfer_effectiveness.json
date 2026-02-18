@@ -1,0 +1,164 @@
+[
+  {
+    "method": "raw_kmeans",
+    "target_emotion": "anger",
+    "n_images": 50,
+    "delta_logit_mean": 0.02676098369061947,
+    "top1_rate": 0.1,
+    "va_delta_mean_0": 0.003670252626761794,
+    "va_delta_mean_1": -0.009095747023820877
+  },
+  {
+    "method": "superpixel_kmeans",
+    "target_emotion": "anger",
+    "n_images": 50,
+    "delta_logit_mean": 0.0067148151248693465,
+    "top1_rate": 0.1,
+    "va_delta_mean_0": -0.012983657419681549,
+    "va_delta_mean_1": -0.003605565754696727
+  },
+  {
+    "method": "superpixel_gmm",
+    "target_emotion": "anger",
+    "n_images": 50,
+    "delta_logit_mean": 0.029648037180304527,
+    "top1_rate": 0.1,
+    "va_delta_mean_0": -0.006593482568860054,
+    "va_delta_mean_1": -0.005608848761767149
+  },
+  {
+    "method": "raw_kmeans",
+    "target_emotion": "disgust",
+    "n_images": 50,
+    "delta_logit_mean": -0.011241954788565635,
+    "top1_rate": 0.28,
+    "va_delta_mean_0": -0.022532081231474876,
+    "va_delta_mean_1": -0.007353192660957575
+  },
+  {
+    "method": "superpixel_kmeans",
+    "target_emotion": "disgust",
+    "n_images": 50,
+    "delta_logit_mean": -0.038624906167387965,
+    "top1_rate": 0.28,
+    "va_delta_mean_0": -0.019070617854595184,
+    "va_delta_mean_1": -0.008418966084718704
+  },
+  {
+    "method": "superpixel_gmm",
+    "target_emotion": "disgust",
+    "n_images": 50,
+    "delta_logit_mean": -0.03676798723638058,
+    "top1_rate": 0.26,
+    "va_delta_mean_0": -0.011218118481338024,
+    "va_delta_mean_1": -0.005480356980115175
+  },
+  {
+    "method": "raw_kmeans",
+    "target_emotion": "fear",
+    "n_images": 50,
+    "delta_logit_mean": 0.020036077946424483,
+    "top1_rate": 0.18,
+    "va_delta_mean_0": -0.017556458711624146,
+    "va_delta_mean_1": -0.005731732118874788
+  },
+  {
+    "method": "superpixel_kmeans",
+    "target_emotion": "fear",
+    "n_images": 50,
+    "delta_logit_mean": 0.03082340219989419,
+    "top1_rate": 0.2,
+    "va_delta_mean_0": -0.013462607748806477,
+    "va_delta_mean_1": 0.0015423287404701114
+  },
+  {
+    "method": "superpixel_gmm",
+    "target_emotion": "fear",
+    "n_images": 50,
+    "delta_logit_mean": 0.016241283863782884,
+    "top1_rate": 0.2,
+    "va_delta_mean_0": -0.01704161986708641,
+    "va_delta_mean_1": -0.0017690819222480059
+  },
+  {
+    "method": "raw_kmeans",
+    "target_emotion": "joy",
+    "n_images": 50,
+    "delta_logit_mean": -0.035782371684908866,
+    "top1_rate": 0.2,
+    "va_delta_mean_0": -0.016400249674916267,
+    "va_delta_mean_1": -0.009477604180574417
+  },
+  {
+    "method": "superpixel_kmeans",
+    "target_emotion": "joy",
+    "n_images": 50,
+    "delta_logit_mean": -0.04405330814421177,
+    "top1_rate": 0.22,
+    "va_delta_mean_0": -0.017021359875798225,
+    "va_delta_mean_1": -0.004666274879127741
+  },
+  {
+    "method": "superpixel_gmm",
+    "target_emotion": "joy",
+    "n_images": 50,
+    "delta_logit_mean": -0.03343189895153045,
+    "top1_rate": 0.2,
+    "va_delta_mean_0": -0.015264477580785751,
+    "va_delta_mean_1": 0.001036398345604539
+  },
+  {
+    "method": "raw_kmeans",
+    "target_emotion": "sadness",
+    "n_images": 50,
+    "delta_logit_mean": 0.03963942617177963,
+    "top1_rate": 0.18,
+    "va_delta_mean_0": -0.029117479920387268,
+    "va_delta_mean_1": -0.012072387151420116
+  },
+  {
+    "method": "superpixel_kmeans",
+    "target_emotion": "sadness",
+    "n_images": 50,
+    "delta_logit_mean": 0.05703320249449462,
+    "top1_rate": 0.16,
+    "va_delta_mean_0": -0.020268168300390244,
+    "va_delta_mean_1": -0.010296851396560669
+  },
+  {
+    "method": "superpixel_gmm",
+    "target_emotion": "sadness",
+    "n_images": 50,
+    "delta_logit_mean": 0.0591680771112442,
+    "top1_rate": 0.14,
+    "va_delta_mean_0": -0.03160260617733002,
+    "va_delta_mean_1": -0.00763117428869009
+  },
+  {
+    "method": "raw_kmeans",
+    "target_emotion": "surprise",
+    "n_images": 50,
+    "delta_logit_mean": -0.05830649435520172,
+    "top1_rate": 0.08,
+    "va_delta_mean_0": -0.013032170943915844,
+    "va_delta_mean_1": -0.0034692098852247
+  },
+  {
+    "method": "superpixel_kmeans",
+    "target_emotion": "surprise",
+    "n_images": 50,
+    "delta_logit_mean": -0.052423606440424916,
+    "top1_rate": 0.08,
+    "va_delta_mean_0": -0.019442467018961906,
+    "va_delta_mean_1": -0.003748298855498433
+  },
+  {
+    "method": "superpixel_gmm",
+    "target_emotion": "surprise",
+    "n_images": 50,
+    "delta_logit_mean": -0.05051454052329064,
+    "top1_rate": 0.08,
+    "va_delta_mean_0": -0.019138678908348083,
+    "va_delta_mean_1": -0.0039590043015778065
+  }
+]
