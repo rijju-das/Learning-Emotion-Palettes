@@ -43,7 +43,7 @@ EMOTION_LABELS_EMOSET_NEW = {
 }
 
 # Switch between datasets: "emotion6", "emotion_ori", "dvisa", or "emoset_new"
-DATASET_NAME = "emotion6"
+DATASET_NAME = "emoset_new"
 
 # Training variant: "base", "extended", or "attention"
 TRAIN_VARIANT = "attention"

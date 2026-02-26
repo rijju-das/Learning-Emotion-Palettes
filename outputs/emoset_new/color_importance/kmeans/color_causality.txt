@@ -2,22 +2,22 @@
 COLOR DIMENSION ANALYSIS
 ======================================================================
 
-Original: score=4.4772 emotion=Anger
+Original: score=2.5559 emotion=Contentment
 
 --- CHROMA (having color) ---
-no_chroma_L_only              : score=3.5903 drop=+0.8869
-half_chroma                   : score=4.1096 drop=+0.3676
-boost_chroma                  : score=4.5207 drop=-0.0436
+no_chroma_L_only              : score=2.2991 drop=+0.2568
+half_chroma                   : score=2.3791 drop=+0.1768
+boost_chroma                  : score=2.5158 drop=+0.0401
 
 --- LUMINANCE (bright/dark) ---
-flat_luminance_ab_only        : score=3.6511 drop=+0.8261
-compress_luminance            : score=5.5692 drop=-1.0920
-invert_luminance              : score=5.7576 drop=-1.2804
+flat_luminance_ab_only        : score=2.6645 drop=-0.1086
+compress_luminance            : score=2.9365 drop=-0.3805
+invert_luminance              : score=1.7983 drop=+0.7576
 
 --- HUE (which color) ---
-hue_shift_30deg               : score=4.3980 drop=+0.0792
-hue_shift_60deg               : score=3.7701 drop=+0.7071
-hue_shift_180deg              : score=3.8403 drop=+0.6369
+hue_shift_30deg               : score=2.6012 drop=-0.0453
+hue_shift_60deg               : score=2.5848 drop=-0.0289
+hue_shift_180deg              : score=1.6658 drop=+0.8901
 
 --- OTHER ---
-grayscale                     : score=3.6011 drop=+0.8760
+grayscale                     : score=2.3064 drop=+0.2495

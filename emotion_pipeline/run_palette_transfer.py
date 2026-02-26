@@ -52,29 +52,6 @@ def build_parser():
     transfer.add_argument("--compactness", type=float, default=8.0)
     transfer.add_argument("--ab_strength", type=float, default=0.6)
     transfer.add_argument("--chroma_scale", type=float, default=1.0)
-
-    transfer_global = sub.add_parser("transfer_global")
-    transfer_global.add_argument("--checkpoint", default=None)
-    transfer_global.add_argument("--prototype", required=True, help="Path to precomputed emotion palettes")
-    transfer_global.add_argument("--image", default="amusement/amusement_06284.jpg")
-    transfer_global.add_argument("--source_emotion", default="amusement", help="Source emotion name")
-    transfer_global.add_argument("--output_dir", default=None)
-    transfer_global.add_argument("--top_k", type=int, default=5, help="Use top K most important colors")
-    transfer_global.add_argument("--n_segments", type=int, default=80)
-    transfer_global.add_argument("--n_clusters", type=int, default=12)
-    transfer_global.add_argument("--seed", type=int, default=42)
-    transfer_global.add_argument("--preview_all_emotions", action="store_true", default=True, help="Generate previews for all emotion targets")
-
-    transfer_regional = sub.add_parser("transfer_regional")
-    transfer_regional.add_argument("--checkpoint", default=None)
-    transfer_regional.add_argument("--prototype", required=True, help="Path to precomputed emotion palettes")
-    transfer_regional.add_argument("--image", required=True, help="Input image path")
-    transfer_regional.add_argument("--source_emotion", default="joy", help="Source emotion name")
-    transfer_regional.add_argument("--output_dir", default=None)
-    transfer_regional.add_argument("--n_segments", type=int, default=80)
-    transfer_regional.add_argument("--n_clusters", type=int, default=12)
-    transfer_regional.add_argument("--preview_all_emotions", action="store_true", default=True, help="Generate previews for all emotion targets")
-
     return ap
 
 

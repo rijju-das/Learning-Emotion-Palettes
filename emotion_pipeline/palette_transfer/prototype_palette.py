@@ -118,10 +118,10 @@ def collect_weighted_lab_samples(
     seg_weights: np.ndarray,
     max_pixels: int,
     rng: np.random.Generator,
-) -> np.ndarray:
+) -> tuple[np.ndarray, np.ndarray]:
     total_weight = float(seg_weights.sum())
     if total_weight <= 0 or max_pixels <= 0:
-        return np.empty((0, 3), dtype=lab.dtype)
+        return np.empty((0, 3), dtype=lab.dtype), np.empty((0,), dtype=np.float32)
 
     raw_counts = seg_weights / total_weight * max_pixels
     counts = np.floor(raw_counts).astype(int)
@@ -133,7 +133,8 @@ def collect_weighted_lab_samples(
             counts[idx] += 1
 
     samples_list = []
-    for seg_id, count in zip(seg_ids, counts):
+    weights_list = []
+    for seg_id, seg_weight, count in zip(seg_ids, seg_weights, counts):
         if count <= 0:
             continue
         mask = segments == seg_id
@@ -144,10 +145,13 @@ def collect_weighted_lab_samples(
             count = pixels.shape[0]
         idx = rng.choice(pixels.shape[0], size=count, replace=False)
         samples_list.append(pixels[idx])
+        # Assign equal share of seg_weight to each sampled pixel
+        weights_list.append(np.full(count, seg_weight / max(1, count), dtype=np.float32))
 
     if not samples_list:
-        return np.empty((0, 3), dtype=lab.dtype)
-    return np.vstack(samples_list)
+        return np.empty((0, 3), dtype=lab.dtype), np.empty((0,), dtype=np.float32)
+    return np.vstack(samples_list), np.concatenate(weights_list)
+
 
 
 def build_prototypes(

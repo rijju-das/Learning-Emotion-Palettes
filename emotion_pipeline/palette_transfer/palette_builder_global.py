@@ -13,6 +13,8 @@ class GlobalPaletteBuilder(AbstractPaletteBuilder):
         class_samples = {i: [] for i in range(len(self.class_names))}
         class_w = {i: [] for i in range(len(self.class_names))}
         class_counts = {i: 0 for i in range(len(self.class_names))}
+        # Initialize class-level cluster frequency tracker
+        class_cluster_freq = {i: np.zeros(global_k, dtype=np.int32) for i in range(len(self.class_names))}
 
         for idx in range(len(dataset)):
             img, y, _ = dataset[idx]
@@ -25,6 +27,10 @@ class GlobalPaletteBuilder(AbstractPaletteBuilder):
             lab = rgb2lab(rgb01)
 
             color_labels, _ = self.compute_global_color_kmeans(lab, k=global_k, sample_size=sample_size)
+            # Update class-level cluster frequency
+            uniq_global, cnt_global = np.unique(color_labels, return_counts=True)
+            for cluster_id, count in zip(uniq_global, cnt_global):
+                class_cluster_freq[y][cluster_id] += count
 
             drops, props = self.compute_global_color_drops(
                 model=self.model,
@@ -36,29 +42,33 @@ class GlobalPaletteBuilder(AbstractPaletteBuilder):
                 target_class=y,
             )
 
-            pos = np.where(drops > 0)[0]
+            # Normalize class-level frequency
+            freq_norm = class_cluster_freq[y] / (class_cluster_freq[y].sum() + 1e-8)
+            # Combine importance and class-level frequency
+            combined_score = drops * freq_norm
+            pos = np.where(combined_score > 0)[0]
             if pos.size == 0:
                 continue
 
-            pos = pos[np.argsort(-drops[pos])]
+            pos = pos[np.argsort(-combined_score[pos])]
             pos = pos[: min(topk_colors, pos.size)]
 
             seg_ids = pos.astype(int)
-            seg_weights = drops[seg_ids].astype(np.float32)
+            seg_weights = combined_score[seg_ids].astype(np.float32)
 
-            samples = collect_weighted_lab_samples(
+            samples, sample_weights = collect_weighted_lab_samples(
                 lab=lab,
                 segments=color_labels,
                 seg_ids=seg_ids,
                 seg_weights=seg_weights,
                 max_pixels=max_pixels_per_image,
-                rng=rng,
+                rng=rng
             )
 
             if samples.size > 0:
                 class_samples[y].append(samples)
-                # For global, sample weights are uniform
-                class_w[y].append(np.ones(samples.shape[0], dtype=np.float32))
+                # Use actual importance weights
+                class_w[y].append(sample_weights.astype(np.float32))
                 class_counts[y] += 1
 
         palettes = {}

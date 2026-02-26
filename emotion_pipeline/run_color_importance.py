@@ -136,19 +136,22 @@ def save_palette_figure(
     sorted_drops = [display_drops[i] for i in sorted_indices]
     sorted_colors = [display_colors[i] for i in sorted_indices]
     sorted_palette_idx = [display_palette_idx[i] for i in sorted_indices]
-    sorted_labels = [f"Color #{sorted_palette_idx[i]}\n({display_proportions[sorted_indices[i]]*100:.1f}% area)" 
+    sorted_labels = [f"C#{sorted_palette_idx[i]}({display_proportions[sorted_indices[i]]*100:.1f}%)" 
                     for i in range(display_k)]
     
     y_pos_sorted = np.arange(display_k)
     bars_sorted = ax_sorted.barh(y_pos_sorted, sorted_drops, color=sorted_colors, 
                                  edgecolor='black', linewidth=1.5)
     ax_sorted.set_yticks(y_pos_sorted)
-    ax_sorted.set_yticklabels(sorted_labels, fontsize=10)
-    ax_sorted.set_xlabel("Drop (Impact)", fontsize=13, fontweight='bold')
-    ax_sorted.set_title("Colors Ranked by Impact (Most influential at top)\n(Bars show actual extracted colors)", 
-                        fontsize=13, fontweight='bold')
+    ax_sorted.set_yticklabels(sorted_labels, fontsize=20)
+    ax_sorted.set_xlabel("Global importance score $\Delta_k$", fontsize=20)
+    # ax_sorted.set_title("Colors Ranked by Impact (Most influential at top)\n(Bars show actual extracted colors)", 
+    #                     fontsize=13, fontweight='bold')
     ax_sorted.axvline(0, color='black', linestyle='-', linewidth=2)
     ax_sorted.grid(axis='x', alpha=0.3)
+    ax_sorted.tick_params(axis='x', labelsize=20)
+    current_xlim = ax_sorted.get_xlim()
+    ax_sorted.set_xlim(current_xlim[0] - abs(current_xlim[0])*0.09, current_xlim[1] + abs(current_xlim[1])*0.02)
     
     # Add value labels on sorted bars with proper spacing
     for i, (bar, drop) in enumerate(zip(bars_sorted, sorted_drops)):
@@ -156,7 +159,7 @@ def save_palette_figure(
         label_x = width + (0.002 if width > 0 else -0.002)
         ha = 'left' if width > 0 else 'right'
         ax_sorted.text(label_x, bar.get_y() + bar.get_height()/2.,
-                      f'{drop:+.4f}', ha=ha, va='center', fontsize=9, fontweight='bold')
+                      f'{drop:+.4f}', ha=ha, va='center', fontsize=20, fontweight='bold')
     
     # Expand xlim to accommodate labels without overlap
     current_xlim = ax_sorted.get_xlim()
@@ -164,7 +167,7 @@ def save_palette_figure(
     
     fig.suptitle(title, fontsize=15, fontweight='bold', y=0.995)
     
-    path = output_dir / "palette_importance.png"
+    path = output_dir / "global_importance.pdf"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -308,14 +311,14 @@ def save_masks_grid(
         masked = rgb.copy()
         masked[mask] = baseline_rgb
         ax.imshow(masked)
-        ax.set_title(f"i={i} drop={drops[i]:+.3f}")
+        ax.set_title(f"i={i} drop={drops[i]:+.3f}", fontsize=20)
         ax.axis("off")
 
     for j in range(k, len(axes)):
         axes[j].axis("off")
 
     fig.tight_layout()
-    path = output_dir / "palette_masks.png"
+    path = output_dir / "global_palette_masks.pdf"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -804,7 +807,7 @@ def run_hybrid_superpixel_ablation(
             weighted_score = weighted_scores[idx]
             
             # Create label: seg_id + selected_color + location_specific_drop + regional percentage
-            label_text = f"SG{int(seg_id)}\nC#{color_idx}\n({superpixel_drop:+.3f})\n{regional_pct*100:.0f}%"
+            label_text = f"SG{int(seg_id)}\nC#{color_idx}"
             
             # Color code: use different text colors based on weighted score
             if weighted_score > 0.15:
@@ -819,14 +822,12 @@ def run_hybrid_superpixel_ablation(
             
             # Add text label with segment info
             ax.text(centroid_x, centroid_y, label_text, 
-                   fontsize=8, fontweight='bold', color=text_color,
+                   fontsize=20, fontweight='bold', color=text_color,
                    ha='center', va='center',
                    bbox=dict(boxstyle='round,pad=0.4', facecolor=box_color, alpha=0.8, edgecolor=text_color, linewidth=2))
     
-    ax.set_title("Superpixel Segments with Location-Specific Impact\n" +
-                "SG=SegmentID | C#=Dominant color (selected via global×regional score) | (+/-) = location-specific drop | % = regional presence\n" +
-                "(Green=high impact, Yellow=medium, Gray=low)",
-                fontsize=12, fontweight='bold')
+    ax.set_title("Green=high impact, Yellow=medium impact, Gray=low impact",
+                fontsize=20, fontweight='bold')
     ax.axis('off')
     fig.tight_layout()
     seg_path = superpixel_dir / "superpixel_segments.png"
@@ -851,18 +852,6 @@ def run_hybrid_superpixel_ablation(
     # Get dominant palette colors for display
     show_colors = [palette_rgb[dominant_palette_idx[i]] for i in show_ids]
 
-    fig, ax = plt.subplots(figsize=(10, 4))
-    ax.bar(show_labels, show_drops, color=show_colors, edgecolor='black', linewidth=1.5)
-    ax.set_title(f"Hybrid Superpixel Color Ablation ({mode}, Top-K by |drop|)")
-    ax.set_xlabel("Superpixel ID")
-    ax.set_ylabel("Drop (baseline - masked)")
-    ax.tick_params(axis="x", rotation=45)
-    ax.axhline(0, color='black', linestyle='-', linewidth=2)
-    ax.grid(axis='y', alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(superpixel_dir / "superpixel_drop_bar.png", dpi=150, bbox_inches="tight")
-    plt.close(fig)
-
     # Separate analysis for foreground vs background
     if enable_fg_bg_split:
         fg_indices = [i for i, overlap in enumerate(fg_overlap) if overlap > 0.7]
@@ -876,129 +865,71 @@ def run_hybrid_superpixel_ablation(
         bar_height = max(8, min(20, max_segments * 0.5))  # Scale with number of segments
         
         # Create comparison figure with color visualization
-        fig = plt.figure(figsize=(18, bar_height + 6))
-        gs = fig.add_gridspec(3, 2, height_ratios=[1, max(2, max_segments * 0.15), 0.8], hspace=0.35, wspace=0.3)
-        
-        # Top row: drop distributions
-        ax_fg_hist = fig.add_subplot(gs[0, 0])
-        ax_bg_hist = fig.add_subplot(gs[0, 1])
-        
+        # Combine foreground and background bars in a single plot
+        combined_order = []
+        combined_labels = []
+        combined_vals = []
+        combined_colors = []
+        combined_categories = []
+
+
+        # Add foreground bars
         if fg_indices:
-            fg_drops = [drops[i] for i in fg_indices]
-            ax_fg_hist.hist(fg_drops, bins=20, color='green', alpha=0.7, edgecolor='black')
-            ax_fg_hist.set_title(f"Foreground Objects (n={len(fg_indices)})\\nMean location-specific drop: {np.mean(fg_drops):.4f}", fontsize=12, fontweight='bold')
-            ax_fg_hist.set_xlabel("Superpixel Drop (actual location-specific impact)")
-            ax_fg_hist.set_ylabel("Count")
-            ax_fg_hist.axvline(0, color='red', linestyle='--', linewidth=2)
-            ax_fg_hist.grid(alpha=0.3)
-        
-        if bg_indices:
-            bg_drops = [drops[i] for i in bg_indices]
-            ax_bg_hist.hist(bg_drops, bins=20, color='red', alpha=0.7, edgecolor='black')
-            ax_bg_hist.set_title(f"Background (n={len(bg_indices)})\\nMean location-specific drop: {np.mean(bg_drops):.4f}", fontsize=12, fontweight='bold')
-            ax_bg_hist.set_xlabel("Superpixel Drop (actual location-specific impact)")
-            ax_bg_hist.set_ylabel("Count")
-            ax_bg_hist.axvline(0, color='red', linestyle='--', linewidth=2)
-            ax_bg_hist.grid(alpha=0.3)
-        
-        # Middle row: top impactful regions with color bars
-        ax_fg_bar = fig.add_subplot(gs[1, 0])
-        ax_bg_bar = fig.add_subplot(gs[1, 1])
-        
-        if fg_indices:
-            # Rank by ACTUAL superpixel drop (location-specific impact)
             fg_order = sorted(fg_indices, key=lambda i: abs(drops[i]), reverse=True)
-            # Label shows: segment ID, selected color (via weighted score), actual drop, regional %
-            fg_labels = [f"SG{unique_ids[i]} C#{dominant_palette_idx[i]} ({color_regional_percentages[i]*100:.0f}%)" for i in fg_order]
-            fg_vals = [drops[i] for i in fg_order]  # Use ACTUAL superpixel drops
-            fg_colors_actual = [superpixel_palette_colors[i] for i in fg_order]
-            
-            # Create bars with actual superpixel colors
-            y_pos = np.arange(len(fg_vals))
-            ax_fg_bar.barh(y_pos, fg_vals, color=fg_colors_actual, edgecolor='black', linewidth=1.5, height=0.7)
-            ax_fg_bar.set_yticks(y_pos)
-            ax_fg_bar.set_yticklabels(fg_labels, fontsize=7)
-            ax_fg_bar.set_title(f"All Foreground Regions by Location-Specific Impact (n={len(fg_indices)})\\n(SG=segment, C#=dominant color via weighted score, %=regional presence)", fontsize=11, fontweight='bold')
-            ax_fg_bar.set_xlabel("Superpixel Drop (location-specific)", fontsize=10)
-            ax_fg_bar.axvline(0, color='black', linewidth=2)
-            ax_fg_bar.grid(axis='x', alpha=0.3)
-            # Add value labels on bars for top 10
-            for idx, (bar, val) in enumerate(zip(ax_fg_bar.patches[:10], fg_vals[:10])):
-                width = bar.get_width()
-                if abs(width) > 0.001:
-                    label_x = width + (0.005 if width > 0 else -0.005)
-                    ha = 'left' if width > 0 else 'right'
-                    ax_fg_bar.text(label_x, bar.get_y() + bar.get_height()/2., f'{val:+.3f}',
-                                  ha=ha, va='center', fontsize=7, fontweight='bold')
-        
+            for i in fg_order:
+                combined_order.append(i)
+                combined_labels.append(f"FG SG{unique_ids[i]} C#{dominant_palette_idx[i]} ({color_regional_percentages[i]*100:.0f}%)")
+                combined_vals.append(drops[i])
+                combined_colors.append(superpixel_palette_colors[i])
+                combined_categories.append('FG')
+
+        # Add background bars
         if bg_indices:
-            # Rank by ACTUAL superpixel drop (location-specific impact)
             bg_order = sorted(bg_indices, key=lambda i: abs(drops[i]), reverse=True)
-            # Label shows: segment ID, selected color (via weighted score), actual drop, regional %
-            bg_labels = [f"SG{unique_ids[i]} C#{dominant_palette_idx[i]} ({color_regional_percentages[i]*100:.0f}%)" for i in bg_order]
-            bg_vals = [drops[i] for i in bg_order]  # Use ACTUAL superpixel drops
-            bg_colors_actual = [superpixel_palette_colors[i] for i in bg_order]
-            
-            # Create bars with actual superpixel colors
-            y_pos = np.arange(len(bg_vals))
-            ax_bg_bar.barh(y_pos, bg_vals, color=bg_colors_actual, edgecolor='black', linewidth=1.5, height=0.7)
-            ax_bg_bar.set_yticks(y_pos)
-            ax_bg_bar.set_yticklabels(bg_labels, fontsize=7)
-            ax_bg_bar.set_title(f"All Background Regions by Location-Specific Impact (n={len(bg_indices)})\\n(SG=segment, C#=dominant color via weighted score, %=regional presence)", fontsize=11, fontweight='bold')
-            ax_bg_bar.set_xlabel("Superpixel Drop (location-specific)", fontsize=10)
-            ax_bg_bar.axvline(0, color='black', linewidth=2)
-            ax_bg_bar.grid(axis='x', alpha=0.3)
-            # Add value labels on bars for top 10
-            for idx, (bar, val) in enumerate(zip(ax_bg_bar.patches[:10], bg_vals[:10])):
-                width = bar.get_width()
-                if abs(width) > 0.001:
-                    label_x = width + (0.005 if width > 0 else -0.005)
-                    ha = 'left' if width > 0 else 'right'
-                    ax_bg_bar.text(label_x, bar.get_y() + bar.get_height()/2., f'{val:+.3f}',
-                                  ha=ha, va='center', fontsize=7, fontweight='bold')
-        
-        # Bottom row: color palette visualization (top 10 colors by impact)
-        max_palette_items = 10
-        ax_fg_palette = fig.add_subplot(gs[2, 0])
-        ax_bg_palette = fig.add_subplot(gs[2, 1])
-        
-        if fg_indices:
-            fg_palette_order = sorted(fg_indices, key=lambda i: abs(drops[i]), reverse=True)[:max_palette_items]
-            fg_palette_colors = [superpixel_palette_colors[i] for i in fg_palette_order]
-            fg_palette_drops = [drops[i] for i in fg_palette_order]  # Use actual superpixel drops
-            
-            # Create color swatches with better spacing
-            for idx, (color, drop) in enumerate(zip(fg_palette_colors, fg_palette_drops)):
-                rect_width = 0.9
-                ax_fg_palette.add_patch(plt.Rectangle((idx, 0), rect_width, 1.2, 
-                                                     facecolor=color, edgecolor='black', linewidth=1.5))
-                ax_fg_palette.text(idx + rect_width/2, -0.15, f"{drop:+.3f}", 
-                                  ha='center', va='top', fontsize=9, fontweight='bold')
-            
-            ax_fg_palette.set_xlim(-0.3, len(fg_palette_colors) + 0.3)
-            ax_fg_palette.set_ylim(-0.5, 1.5)
-            ax_fg_palette.set_title(f"Top 10 Foreground Colors (of {len(fg_indices)} total)", fontsize=12, fontweight='bold')
-            ax_fg_palette.axis('off')
-        
-        if bg_indices:
-            bg_palette_order = sorted(bg_indices, key=lambda i: abs(drops[i]), reverse=True)[:max_palette_items]
-            bg_palette_colors = [superpixel_palette_colors[i] for i in bg_palette_order]
-            bg_palette_drops = [drops[i] for i in bg_palette_order]  # Use actual superpixel drops
-            
-            # Create color swatches with better spacing
-            for idx, (color, drop) in enumerate(zip(bg_palette_colors, bg_palette_drops)):
-                rect_width = 0.9
-                ax_bg_palette.add_patch(plt.Rectangle((idx, 0), rect_width, 1.2, 
-                                                     facecolor=color, edgecolor='black', linewidth=1.5))
-                ax_bg_palette.text(idx + rect_width/2, -0.15, f"{drop:+.3f}", 
-                                  ha='center', va='top', fontsize=9, fontweight='bold')
-            
-            ax_bg_palette.set_xlim(-0.3, len(bg_palette_colors) + 0.3)
-            ax_bg_palette.set_ylim(-0.5, 1.5)
-            ax_bg_palette.set_title(f"Top 10 Background Colors (of {len(bg_indices)} total)", fontsize=12, fontweight='bold')
-            ax_bg_palette.axis('off')
-        
-        fig.savefig(superpixel_dir / "foreground_vs_background_analysis.png", dpi=150, bbox_inches="tight")
+            for i in bg_order:
+                combined_order.append(i)
+                combined_labels.append(f"BG SG{unique_ids[i]} C#{dominant_palette_idx[i]} ({color_regional_percentages[i]*100:.0f}%)")
+                combined_vals.append(drops[i])
+                combined_colors.append(superpixel_palette_colors[i])
+                combined_categories.append('BG')
+
+        # Add mix bars
+        mix_indices = [i for i in range(len(fg_overlap)) if fg_overlap[i] >= 0.3 and fg_overlap[i] <= 0.7]
+        if mix_indices:
+            mix_order = sorted(mix_indices, key=lambda i: abs(drops[i]), reverse=True)
+            for i in mix_order:
+                combined_order.append(i)
+                combined_labels.append(f"MIX SG{unique_ids[i]} C#{dominant_palette_idx[i]} ({color_regional_percentages[i]*100:.0f}%)")
+                combined_vals.append(drops[i])
+                combined_colors.append(superpixel_palette_colors[i])
+                combined_categories.append('MIX')
+
+        # Plot all bars in one figure
+        fig = plt.figure(figsize=(18, bar_height + 6))
+        ax = fig.add_subplot(111)
+        y_pos = np.arange(len(combined_vals))
+        bars = ax.barh(y_pos, combined_vals, color=combined_colors, edgecolor='black', linewidth=1.5, height=0.7)
+        ax.set_yticks(y_pos)
+        ax.tick_params(axis='x', labelsize=20)
+        ax.set_yticklabels(combined_labels, fontsize=20)
+        ax.set_xlabel("Region-specific importance score $\Delta_r$", fontsize=20)
+        ax.axvline(0, color='black', linewidth=2)
+        ax.grid(axis='x', alpha=0.3)
+        current_xlim = ax.get_xlim()
+        ax.set_xlim(current_xlim[0] - abs(current_xlim[0])*0.07, current_xlim[1] + abs(current_xlim[1])*0.04)
+        # ax.set_title("Foreground and Background Regions by Location-Specific Impact\n(SG=segment, C#=dominant color via weighted score, %=regional presence)", fontsize=11, fontweight='bold')
+
+        # Add value labels on bars for top 10
+        for idx, (bar, val) in enumerate(zip(bars, combined_vals)):
+            width = bar.get_width()
+            offset = 0.01
+            if abs(width) > 0.001:
+                label_x = width + (0.001 if width > 0 else -0.001)
+                ha = 'left' if width > 0 else 'right'
+                ax.text(label_x, bar.get_y() + bar.get_height()/2., f'{val:+.3f}',
+                        ha=ha, va='center', fontsize=16, fontweight='bold')
+
+        fig.savefig(superpixel_dir / "foreground_vs_background_analysis.pdf", dpi=150, bbox_inches="tight")
         plt.close(fig)
         
         # Additional visualization: LAB color space scatter plot
@@ -1279,12 +1210,12 @@ def run_hybrid_superpixel_ablation(
         ax.imshow(overlay)
         category_label = "FG" if fg_overlap[seg_idx] > 0.7 else "BG" if fg_overlap[seg_idx] < 0.3 else "MIX"
         palette_idx = dominant_palette_idx[seg_idx]
-        ax.set_title(f"[{category_label}] id={int(seg_id)} palette_id={palette_idx}\ndrop={drops[seg_idx]:+.3f} area={areas[seg_idx]*100:.1f}%", fontsize=9)
+        ax.set_title(f"[{category_label}] id={int(seg_id)} palette_id={palette_idx}\ndrop={drops[seg_idx]:+.3f} area={areas[seg_idx]*100:.1f}%", fontsize=16)
         ax.axis("off")
     for j in range(topk, len(axes)):
         axes[j].axis("off")
     fig.tight_layout()
-    fig.savefig(superpixel_dir / "superpixel_overlays.png", dpi=150, bbox_inches="tight")
+    fig.savefig(superpixel_dir / "superpixel_overlays.pdf", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -1314,7 +1245,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--image",
-        default=default_image,
+        default= "/home/rdas/color_transfer/Emotion6_new/joy/1.jpg",
+        #default_image,
         help="Path to input image",
     )
     ap.add_argument(

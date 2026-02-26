@@ -13,6 +13,8 @@ class RegionalPaletteBuilder(GlobalPaletteBuilder):
         class_samples = {i: [] for i in range(len(self.class_names))}
         class_w = {i: [] for i in range(len(self.class_names))}
         class_counts = {i: 0 for i in range(len(self.class_names))}
+        # Initialize class-level cluster frequency tracker
+        class_cluster_freq = {i: np.zeros(global_k, dtype=np.int32) for i in range(len(self.class_names))}
         for idx in range(len(dataset)):
             img, y, _ = dataset[idx]
             y = int(y.item())
@@ -43,7 +45,14 @@ class RegionalPaletteBuilder(GlobalPaletteBuilder):
                 sp_colors = color_labels[mask]
                 uniq, cnt = np.unique(sp_colors, return_counts=True)
                 ratio = cnt.astype(np.float32) / float(mask.sum())
-                scores = drops[uniq] * ratio  # importance * ratio
+                # Update class-level cluster frequency
+                uniq_global, cnt_global = np.unique(color_labels, return_counts=True)
+                for cluster_id, count in zip(uniq_global, cnt_global):
+                    class_cluster_freq[y][cluster_id] += count
+                # Normalize class-level frequency for these clusters
+                freq_norm = class_cluster_freq[y][uniq] / (class_cluster_freq[y].sum() + 1e-8)
+                # Combine importance, region frequency, and class-level frequency
+                scores = drops[uniq] * ratio * freq_norm  # importance * region frequency * class-level frequency
                 keep_n = min(k_colors_per_sp, uniq.size)
                 keep_idx = np.argsort(-scores)[:keep_n]
                 keep_colors = uniq[keep_idx]

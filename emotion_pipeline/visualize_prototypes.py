@@ -3,11 +3,25 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import pandas as pd
 from pathlib import Path
+import os
 from emotion_pipeline.palette_transfer.importance_transfer import load_prototypes
+
+
 
 sns.set(style='whitegrid', font_scale=1.2)
 PROTOTYPE_PATH = 'outputs/dvisa/palette_prototypes/prototypes_global.npz'
 prototypes = load_prototypes(Path(PROTOTYPE_PATH))
+
+# Ensure the output directory exists
+os.makedirs('outputs/prototype', exist_ok=True)
+
+# Determine suffix for saving files
+if 'regional' in PROTOTYPE_PATH:
+    suffix = '_regional'
+elif 'global' in PROTOTYPE_PATH:
+    suffix = '_global'
+else:
+    suffix = ''
 
 features = {
     'emotion': [],
@@ -48,7 +62,7 @@ plt.xticks(rotation=0)
 # plt.title('Palette Feature Comparison by Emotion')
 plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
 plt.tight_layout()
-plt.savefig('outputs/prototype/plot_palette_features.png')
+plt.savefig(f'outputs/prototype/plot_palette_features{suffix}.png')
 plt.show()
 
 import seaborn as sns
@@ -61,5 +75,48 @@ plt.figure(figsize=(8, 6))
 sns.heatmap(dist_matrix, xticklabels=df['emotion'], yticklabels=df['emotion'], annot=True, cmap='viridis')
 # plt.title('Pairwise Feature Distance Between Emotions')
 plt.tight_layout()
-plt.savefig('outputs/prototype/palette_distance_heatmap.png')
+plt.savefig(f'outputs/prototype/palette_distance_heatmap{suffix}.png')
 plt.show()
+
+from skimage.color import lab2rgb
+
+# Plot all prototype color swatches in one image, with emotion labels, weights, and cov_diag
+# Plot all prototype color swatches in one image, with emotion labels, weights, and cov_diag (fixed layout)
+swatch_height = 60
+swatch_width = 60
+label_pad = 0  # vertical space for labels
+row_gap = 18  # reduce row gap for compactness
+emotions = list(prototypes.keys())
+num_emotions = len(emotions)
+max_colors = max(palette.centers_lab.shape[0] for palette in prototypes.values())
+
+fig_height = num_emotions * (swatch_height + 2 * label_pad + row_gap) / 60 + 1.5
+fig_width = max_colors * swatch_width / 60 + 6
+plt.figure(figsize=(fig_width, fig_height))
+
+for row, emotion in enumerate(emotions):
+    palette = prototypes[emotion]
+    labs = palette.centers_lab
+    weights = palette.weights if hasattr(palette, 'weights') else np.ones(labs.shape[0]) / labs.shape[0]
+    cov_diag = palette.cov_diag if hasattr(palette, 'cov_diag') else np.zeros_like(labs)
+    rgbs = np.clip(lab2rgb(labs[np.newaxis, :, :]), 0, 1)[0]
+    n_colors = rgbs.shape[0]
+    y0 = row * (swatch_height + 2 * label_pad + row_gap) + label_pad
+    # Draw swatches
+    for i, (color, w, cov) in enumerate(zip(rgbs, weights, cov_diag)):
+        x0 = i * swatch_width + 100 # reduce left margin for emotion label
+        # # Weight above swatch (top line)
+        # plt.text(x0 + swatch_width/2, y0 + swatch_height + label_pad/2 + 14, f'w={w:.2f}', ha='center', va='bottom', fontsize=20)
+        # # Covariance above swatch (second line)
+        # plt.text(x0 + swatch_width/2, y0 + swatch_height + 4, f'cov={np.mean(cov):.1f}', ha='center', va='bottom', fontsize=20, color='gray')
+        # Swatch
+        plt.gca().add_patch(plt.Rectangle((x0, y0), swatch_width, swatch_height, color=color, ec='k'))
+    # Emotion label (closer to swatch row)
+    plt.text(10, y0 + swatch_height/2, emotion, ha='left', va='center', fontsize=20, fontweight='bold')
+
+    plt.axis('off')
+    plt.xlim(0, max_colors * swatch_width + 100)
+    plt.ylim(0, num_emotions * (swatch_height + 2 * label_pad + row_gap))
+    plt.tight_layout()
+    plt.savefig(f'outputs/prototype/prototype_swatches{suffix}.png')
+    plt.show()
