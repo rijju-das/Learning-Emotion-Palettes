@@ -90,6 +90,11 @@ Dataset registration is in `emotion_pipeline/dataset_registry.py`.
 	- Evaluates a checkpoint under color interventions (grayscale, hue shift, saturation change, …).
 - `emotion_pipeline/color_importance.py`
 	- Palette extraction + ablation scoring to estimate which palette regions/colors most affect a model score.
+- `emotion_pipeline/eval/palette_ablation_experiments.py`
+	- End-to-end experiment runner for paper results:
+		- quantitative ablations (importance-weighted vs uniform, parameter sweeps, baseline comparisons)
+		- qualitative exports (source→target recoloring, global vs regional, success/failure case panels)
+		- CSV/JSON summaries for direct table reporting.
 
 ### Dataset splitting helpers
 - `emotion_pipeline/split_emoset.py`
@@ -191,6 +196,52 @@ This writes PNGs under `outputs/<dataset>/attention/xai/`.
 ```bash
 python -m emotion_pipeline.run_color_eval
 ```
+
+### 6) Palette ablation studies + qualitative result export (for paper)
+
+Run all experiments (weighting ablation, parameter sweep, baselines, and qualitative panels):
+
+```bash
+python -m emotion_pipeline.eval.palette_ablation_experiments \
+	--mode all \
+	--dataset emoset_new \
+	--split test \
+	--n_images 80
+```
+
+Run individual blocks:
+
+```bash
+# Importance weighting vs uniform weighting
+python -m emotion_pipeline.eval.palette_ablation_experiments --mode weighting --dataset emoset_new --split test --n_images 80
+
+# Parameter ablation: ab_strength × chroma_scale
+python -m emotion_pipeline.eval.palette_ablation_experiments \
+	--mode params \
+	--dataset emoset_new \
+	--split test \
+	--ab_strengths 0.4,0.6,0.8 \
+	--chroma_scales 0.8,1.0,1.2 \
+	--n_images 80
+
+# Baseline comparisons
+python -m emotion_pipeline.eval.palette_ablation_experiments --mode baselines --dataset emoset_new --split test --n_images 80
+
+# Qualitative success/failure panels (global vs regional)
+python -m emotion_pipeline.eval.palette_ablation_experiments --mode qualitative --dataset emoset_new --split test --n_images 80
+```
+
+Default output directory:
+
+- `outputs/<dataset>/palette_ablation/`
+	- `ablation_weighting.*` (records + summary tables)
+	- `ablation_parameters.*` (records + summary tables)
+	- `ablation_baselines.*` (records + summary tables)
+	- `qualitative/` (panel images + manifest CSV/JSON)
+
+Notes:
+- If needed, override paths with `--checkpoint`, `--global_proto`, and `--regional_proto`.
+- The script evaluates target-emotion logit shift (`delta_logit`) and target top-1 hit rate per method.
 
 ## Notes / assumptions
 
