@@ -15,10 +15,6 @@ Core ideas implemented in code:
 
 ## Repo layout 
 
-Most logic lives in `emotion_pipeline/`.
-
-### What is `emotion_pipeline`?
-
 `emotion_pipeline` is the main **Python package** of this repository (not just a folder of scripts).
 It contains training, evaluation, analysis, and visualization modules that import each other using package-relative imports.
 
