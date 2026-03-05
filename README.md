@@ -17,6 +17,32 @@ Core ideas implemented in code:
 
 Most logic lives in `emotion_pipeline/`.
 
+### What is `emotion_pipeline`?
+
+`emotion_pipeline` is the main **Python package** of this repository (not just a folder of scripts).
+It contains training, evaluation, analysis, and visualization modules that import each other using package-relative imports.
+
+That is why commands are usually run in module mode:
+
+```bash
+python -m emotion_pipeline.<module_name>
+```
+
+For example:
+
+```bash
+python -m emotion_pipeline.run_train_shared
+python -m emotion_pipeline.run_analyze_training
+python -m emotion_pipeline.run_palette_transfer
+```
+
+Using `-m` tells Python to execute the file as part of the `emotion_pipeline` package, so internal imports resolve correctly and behavior is consistent regardless of your current working directory.
+
+As a quick mental model:
+- `emotion_pipeline/` = package root
+- `run_*.py` files = runnable entry modules
+- `models/`, `training/`, `eval/`, `xai/`, `palette_transfer/` = reusable subpackages used by those entry modules
+
 ### Training entrypoint
 - `emotion_pipeline/run_train_shared.py`
 	- Unified training script for all datasets/variants.
