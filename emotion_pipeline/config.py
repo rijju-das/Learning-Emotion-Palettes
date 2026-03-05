@@ -46,7 +46,7 @@ EMOTION_LABELS_EMOSET_NEW = {
 DATASET_NAME = "emoset_new"
 
 # Training variant: "base", "extended", or "attention"
-TRAIN_VARIANT = "attention"
+TRAIN_VARIANT = "base"
 
 # Task mode: "auto", "multitask", or "emotion_only"
 TASK_MODE = "auto"

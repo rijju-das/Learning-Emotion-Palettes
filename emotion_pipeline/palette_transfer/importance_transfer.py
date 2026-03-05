@@ -4,6 +4,7 @@ Emotion-aware palette transfer using color importance analysis.
 
 """
 from dataclasses import dataclass
+import warnings
 import numpy as np
 import torch
 from pathlib import Path
@@ -43,6 +44,24 @@ def build_eval_transform(image_size: int):
         transforms.CenterCrop(image_size),
     ])
 
+
+def _lab_to_rgb_safe(lab: np.ndarray) -> np.ndarray:
+    lab_safe = np.asarray(lab, dtype=np.float32).copy()
+    lab_safe[..., 0] = np.clip(lab_safe[..., 0], 0.0, 100.0)
+    lab_safe[..., 1] = np.clip(lab_safe[..., 1], -128.0, 127.0)
+    lab_safe[..., 2] = np.clip(lab_safe[..., 2], -128.0, 127.0)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=r"Conversion from CIE-LAB, via XYZ to sRGB color space resulted in .*",
+            category=UserWarning,
+        )
+        rgb = lab2rgb(lab_safe)
+
+    return np.clip(rgb, 0, 1)
+
+
 def transfer_image(
     rgb01: np.ndarray,
     segments: np.ndarray,
@@ -71,7 +90,7 @@ def transfer_image(
         out_region = out[mask]
         out_region[:, 1:3] = new_ab
         out[mask] = out_region
-    rgb_out = np.clip(lab2rgb(out), 0, 1)
+    rgb_out = _lab_to_rgb_safe(out)
     return rgb_out
 
 def load_prototypes(path: Path) -> dict[str, PrototypePalette]:

@@ -90,11 +90,6 @@ Dataset registration is in `emotion_pipeline/dataset_registry.py`.
 	- Evaluates a checkpoint under color interventions (grayscale, hue shift, saturation change, …).
 - `emotion_pipeline/color_importance.py`
 	- Palette extraction + ablation scoring to estimate which palette regions/colors most affect a model score.
-- `emotion_pipeline/eval/palette_ablation_experiments.py`
-	- End-to-end experiment runner for paper results:
-		- quantitative ablations (importance-weighted vs uniform, parameter sweeps, baseline comparisons)
-		- qualitative exports (source→target recoloring, global vs regional, success/failure case panels)
-		- CSV/JSON summaries for direct table reporting.
 
 ### Dataset splitting helpers
 - `emotion_pipeline/split_emoset.py`
@@ -119,7 +114,7 @@ Each dataset uses:
 
 ## How to run
 
-### 1) Train
+###  Train
 
 Edit `emotion_pipeline/config.py` and set:
 - `DATASET_NAME`
@@ -138,7 +133,7 @@ Outputs:
 	- `checkpoints/<dataset>/<variant>/final_model.pt`
 - Training curves/state (pickled) saved alongside checkpoints.
 
-### 2) Evaluate on a true test CSV (especially for EmoSet)
+###  Evaluate on a true test CSV (especially for EmoSet)
 
 Training uses `paths.test_csv` as validation during training.
 If you have a separate held-out test split (e.g. `emoset_test_20.csv`), evaluate it after training:
@@ -153,7 +148,7 @@ python -m emotion_pipeline.run_emotion_eval \
 This prints `loss`, `acc`, and `macro-F1`.
 
 
-### 3) Build palette prototypes + run palette transfer
+###  Build palette prototypes + run palette transfer
 
 Build prototypes:
 
@@ -183,7 +178,7 @@ python emotion_pipeline/visualize_prototypes.py
 ```
 This will save bar plots and radar plots comparing palette features across emotions.
 
-### 4) Run XAI (attribution visualizations)
+###  Run XAI (attribution visualizations)
 
 ```bash
 python -m emotion_pipeline.demo_xai
@@ -191,57 +186,11 @@ python -m emotion_pipeline.demo_xai
 
 This writes PNGs under `outputs/<dataset>/attention/xai/`.
 
-### 5) Color intervention evaluation (multitask)
+###  Color intervention evaluation (multitask)
 
 ```bash
 python -m emotion_pipeline.run_color_eval
 ```
-
-### 6) Palette ablation studies + qualitative result export (for paper)
-
-Run all experiments (weighting ablation, parameter sweep, baselines, and qualitative panels):
-
-```bash
-python -m emotion_pipeline.eval.palette_ablation_experiments \
-	--mode all \
-	--dataset emoset_new \
-	--split test \
-	--n_images 80
-```
-
-Run individual blocks:
-
-```bash
-# Importance weighting vs uniform weighting
-python -m emotion_pipeline.eval.palette_ablation_experiments --mode weighting --dataset emoset_new --split test --n_images 80
-
-# Parameter ablation: ab_strength × chroma_scale
-python -m emotion_pipeline.eval.palette_ablation_experiments \
-	--mode params \
-	--dataset emoset_new \
-	--split test \
-	--ab_strengths 0.4,0.6,0.8 \
-	--chroma_scales 0.8,1.0,1.2 \
-	--n_images 80
-
-# Baseline comparisons
-python -m emotion_pipeline.eval.palette_ablation_experiments --mode baselines --dataset emoset_new --split test --n_images 80
-
-# Qualitative success/failure panels (global vs regional)
-python -m emotion_pipeline.eval.palette_ablation_experiments --mode qualitative --dataset emoset_new --split test --n_images 80
-```
-
-Default output directory:
-
-- `outputs/<dataset>/palette_ablation/`
-	- `ablation_weighting.*` (records + summary tables)
-	- `ablation_parameters.*` (records + summary tables)
-	- `ablation_baselines.*` (records + summary tables)
-	- `qualitative/` (panel images + manifest CSV/JSON)
-
-Notes:
-- If needed, override paths with `--checkpoint`, `--global_proto`, and `--regional_proto`.
-- The script evaluates target-emotion logit shift (`delta_logit`) and target top-1 hit rate per method.
 
 ## Notes / assumptions
 

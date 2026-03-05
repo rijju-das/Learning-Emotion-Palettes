@@ -5,18 +5,22 @@ import pandas as pd
 from pathlib import Path
 import os
 from emotion_pipeline.palette_transfer.importance_transfer import load_prototypes
+from emotion_pipeline.config import DATASET_NAME, get_output_dir
 
 
 
 sns.set(style='whitegrid', font_scale=1.2)
-PROTOTYPE_PATH = 'outputs/dvisa/palette_prototypes/prototypes_global.npz'
+
+# Read dataset name and paths from config
+PROTOTYPE_PATH = f'outputs/{DATASET_NAME}/palette_prototypes/prototypes_global.npz' # Change to prototypes_regional.npz or prototypes_global.npz as needed
 prototypes = load_prototypes(Path(PROTOTYPE_PATH))
 
-# Ensure the output directory exists
-os.makedirs('outputs/prototype', exist_ok=True)
+# Create output directory using config
+output_dir = get_output_dir('prototype')
+output_dir.mkdir(parents=True, exist_ok=True)
 
 # Determine suffix for saving files
-if 'regional' in PROTOTYPE_PATH:
+if 'regional' in PROTOTYPE_PATH: 
     suffix = '_regional'
 elif 'global' in PROTOTYPE_PATH:
     suffix = '_global'
@@ -49,6 +53,16 @@ for emotion, palette in prototypes.items():
 df = pd.DataFrame(features)
 melted = df.melt(id_vars='emotion', var_name='feature', value_name='value')
 
+# Create emotion-to-letter mapping for cleaner plots
+emotions_unique = df['emotion'].unique().tolist()
+emotion_to_letter = {emotion: chr(65 + i) for i, emotion in enumerate(sorted(emotions_unique))}  # A, B, C, ...
+letter_to_emotion = {v: k for k, v in emotion_to_letter.items()}  # for reference
+
+# Print mapping for caption
+print("Emotion to Letter Mapping for Caption:")
+for emotion in sorted(emotions_unique):
+    print(f"  {emotion_to_letter[emotion]}: {emotion}")
+
 plt.figure(figsize=(14, 6))
 custom_palette = {
     'mean_chroma': '#66c2a5',
@@ -57,12 +71,19 @@ custom_palette = {
     'std_brightness': '#8da0cb',
     'colorfulness': '#e78ac3',
 }
-sns.barplot(data=melted, x='emotion', y='value', hue='feature', palette=custom_palette)
-plt.xticks(rotation=0)
+emotion_order = df['emotion'].tolist()
+letter_order = [emotion_to_letter[e] for e in emotion_order]
+ax = sns.barplot(data=melted, x='emotion', y='value', hue='feature',
+                 palette=custom_palette, order=emotion_order)
+ax.set_xticks(np.arange(len(emotion_order)))
+ax.set_xticklabels(letter_order, rotation=0, ha='center', fontsize=26)
+plt.yticks(fontsize=26)
+plt.xlabel('')
+plt.ylabel('', fontsize=26)
 # plt.title('Palette Feature Comparison by Emotion')
-plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+plt.legend(bbox_to_anchor=(0.5, 1.05), loc='upper center', ncol=5, frameon=True, fontsize=16)
 plt.tight_layout()
-plt.savefig(f'outputs/prototype/plot_palette_features{suffix}.png')
+plt.savefig(output_dir / f'plot_palette_features{suffix}.png')
 plt.show()
 
 import seaborn as sns
@@ -71,11 +92,12 @@ from scipy.spatial.distance import pdist, squareform
 # Use mean_chroma, mean_brightness, colorfulness as feature vector
 feature_matrix = df[['mean_chroma', 'mean_brightness', 'colorfulness']].values
 dist_matrix = squareform(pdist(feature_matrix))
+letter_labels = [emotion_to_letter[e] for e in df['emotion'].tolist()]
 plt.figure(figsize=(8, 6))
-sns.heatmap(dist_matrix, xticklabels=df['emotion'], yticklabels=df['emotion'], annot=True, cmap='viridis')
+sns.heatmap(dist_matrix, xticklabels=letter_labels, yticklabels=letter_labels, annot=True, cmap='viridis')
 # plt.title('Pairwise Feature Distance Between Emotions')
 plt.tight_layout()
-plt.savefig(f'outputs/prototype/palette_distance_heatmap{suffix}.png')
+plt.savefig(output_dir / f'palette_distance_heatmap{suffix}.png')
 plt.show()
 
 from skimage.color import lab2rgb
@@ -111,12 +133,13 @@ for row, emotion in enumerate(emotions):
         # plt.text(x0 + swatch_width/2, y0 + swatch_height + 4, f'cov={np.mean(cov):.1f}', ha='center', va='bottom', fontsize=20, color='gray')
         # Swatch
         plt.gca().add_patch(plt.Rectangle((x0, y0), swatch_width, swatch_height, color=color, ec='k'))
-    # Emotion label (closer to swatch row)
-    plt.text(10, y0 + swatch_height/2, emotion, ha='left', va='center', fontsize=20, fontweight='bold')
+    # Emotion label with letter code (closer to swatch row)
+    letter_label = emotion_to_letter[emotion]
+    plt.text(10, y0 + swatch_height/2, letter_label, ha='left', va='center', fontsize=20, fontweight='bold')
 
     plt.axis('off')
     plt.xlim(0, max_colors * swatch_width + 100)
     plt.ylim(0, num_emotions * (swatch_height + 2 * label_pad + row_gap))
     plt.tight_layout()
-    plt.savefig(f'outputs/prototype/prototype_swatches{suffix}.png')
+    plt.savefig(output_dir / f'prototype_swatches{suffix}.png')
     plt.show()
