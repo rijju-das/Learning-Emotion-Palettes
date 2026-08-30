@@ -16,6 +16,8 @@ venv/
 # Datasets and machine-specific experiment inputs
 data/
 datasets/
+/Emotion6_new/
+/Emotion6_New_groundtruth.csv
 
 # Large trained weights and local experiment artefacts
 checkpoints/
@@ -26,4 +28,3 @@ outputs/
 runs/
 wandb/
 *.log
-
