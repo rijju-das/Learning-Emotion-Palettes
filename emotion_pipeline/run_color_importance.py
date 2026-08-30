@@ -1245,8 +1245,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--image",
-        default= "/home/rdas/color_transfer/Emotion6_new/joy/1.jpg",
-        #default_image,
+        default=default_image,
         help="Path to input image",
     )
     ap.add_argument(

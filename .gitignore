@@ -1,0 +1,29 @@
+# Python caches and test artefacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local environments and editor files
+.venv/
+venv/
+.env
+.DS_Store
+.idea/
+.vscode/
+
+# Datasets and machine-specific experiment inputs
+data/
+datasets/
+
+# Large trained weights and local experiment artefacts
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+outputs/
+runs/
+wandb/
+*.log
+

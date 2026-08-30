@@ -1,4 +1,4 @@
-# Emotion-recognition-of-scene-dataset
+# Learning Emotion Palettes
 
 This repo trains **scene emotion recognition** models and provides analysis tools to study **how color and semantics contribute** to perceived emotion in images.
 
@@ -108,10 +108,10 @@ Dataset registration is in `emotion_pipeline/dataset_registry.py`.
 	- Explainers: integrated gradients, grad-cam variants, SHAP-superpixels, attention rollout, etc.
 
 ### Color analysis utilities
-- `emotion_pipeline/run_color_eval.py`
-	- Evaluates a checkpoint under color interventions (grayscale, hue shift, saturation change, …).
-- `emotion_pipeline/color_importance.py`
-	- Palette extraction + ablation scoring to estimate which palette regions/colors most affect a model score.
+- `emotion_pipeline/run_color_importance.py`
+	- Extracts global and regional colour evidence and measures how palette interventions affect the critic score.
+- `emotion_pipeline/eval/palette_ablation_experiments.py`
+	- Runs the parameter, baseline, and qualitative palette-transfer evaluations used for the final analysis.
 
 ### Dataset splitting helpers
 - `emotion_pipeline/split_emoset.py`
@@ -155,21 +155,6 @@ Outputs:
 	- `checkpoints/<dataset>/<variant>/final_model.pt`
 - Training curves/state (pickled) saved alongside checkpoints.
 
-###  Evaluate on a true test CSV (especially for EmoSet)
-
-Training uses `paths.test_csv` as validation during training.
-If you have a separate held-out test split (e.g. `emoset_test_20.csv`), evaluate it after training:
-
-```bash
-python -m emotion_pipeline.run_emotion_eval \
-	--csv /home/rdas/color_transfer/emoset_new/emoset_test_20.csv \
-	--variant attention \
-	--which best
-```
-
-This prints `loss`, `acc`, and `macro-F1`.
-
-
 ###  Build palette prototypes + run palette transfer
 
 Build prototypes:
@@ -208,11 +193,23 @@ python -m emotion_pipeline.demo_xai
 
 This writes PNGs under `outputs/<dataset>/attention/xai/`.
 
-###  Color intervention evaluation (multitask)
+###  Run colour-importance analysis
 
 ```bash
-python -m emotion_pipeline.run_color_eval
+python -m emotion_pipeline.run_color_importance --image path/to/image.jpg
 ```
+
+###  Run the palette-transfer evaluation
+
+```bash
+python -m emotion_pipeline.eval.palette_ablation_experiments \
+    --dataset emoset_new \
+    --mode all \
+    --n_images 80 \
+    --seed 42
+```
+
+Repeat the evaluation with seeds 42 to 46 to reproduce the five-seed analysis described in `ARTIFACTS.md`.
 
 ## Notes / assumptions
 
@@ -223,6 +220,5 @@ python -m emotion_pipeline.run_color_eval
 ## Testing
 
 There are lightweight tests at the repo root:
-- `test_attention_models.py`
-- `test_attention_pooling.py`
-
+- `emotion_pipeline/tests/test_attention_models.py`
+- `emotion_pipeline/tests/test_attention_pooling.py`
