@@ -1,0 +1,23 @@
+======================================================================
+COLOR DIMENSION ANALYSIS
+======================================================================
+
+Original: score=2.9801 target=0
+
+--- CHROMA (having color) ---
+no_chroma_L_only              : score=2.6809 drop=+0.2992
+half_chroma                   : score=2.8016 drop=+0.1785
+boost_chroma                  : score=3.1146 drop=-0.1345
+
+--- LUMINANCE (bright/dark) ---
+flat_luminance_ab_only        : score=1.9244 drop=+1.0556
+compress_luminance            : score=3.1246 drop=-0.1445
+invert_luminance              : score=2.1012 drop=+0.8789
+
+--- HUE (which color) ---
+hue_shift_30deg               : score=3.0343 drop=-0.0542
+hue_shift_60deg               : score=2.9924 drop=-0.0123
+hue_shift_180deg              : score=2.5363 drop=+0.4437
+
+--- OTHER ---
+grayscale                     : score=2.7197 drop=+0.2604
