@@ -605,6 +605,14 @@ def main():
         help="Output directory for plots (default: outputs/color_tsne)"
     )
     parser.add_argument(
+        "--features_output",
+        default=None,
+        help=(
+            "Path for the extracted feature archive "
+            "(default: <output>/image_palette_features_global.npz)"
+        )
+    )
+    parser.add_argument(
         "--max_images_per_class",
         type=int,
         default=50,
@@ -680,6 +688,42 @@ def main():
         from .config import get_output_dir
         output_base_dir = get_output_dir("color_tsne")
         output_base_dir.mkdir(parents=True, exist_ok=True)
+
+    features_output = (
+        Path(args.features_output)
+        if args.features_output
+        else output_base_dir / "image_palette_features_global.npz"
+    )
+    features_output.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        features_output,
+        schema_version=np.array(1, dtype=np.int64),
+        image_features=np.asarray(image_features),
+        emotion_indices=np.asarray(emotions, dtype=np.int64),
+        class_names=np.asarray(class_names, dtype=str),
+        feature_names=np.asarray(
+            [
+                "weighted_mean_L",
+                "weighted_mean_a",
+                "weighted_mean_b",
+                "mean_importance",
+                "mean_importance_rank",
+            ],
+            dtype=str,
+        ),
+        extraction_mode=np.asarray("global"),
+        dataset_name=np.asarray(args.dataset),
+        split=np.asarray(args.split),
+        checkpoint_path=np.asarray(str(checkpoint_path)),
+        csv_path=np.asarray(str(csv_path)),
+        image_root=np.asarray(str(paths.img_root)),
+        seed=np.array(args.seed, dtype=np.int64),
+        max_images_per_class=np.array(args.max_images_per_class, dtype=np.int64),
+        topk_colors=np.array(args.topk_colors, dtype=np.int64),
+        global_k=np.array(args.global_k, dtype=np.int64),
+        sample_size=np.array(args.sample_size, dtype=np.int64),
+    )
+    print(f"Saved extracted global palette features to {features_output}")
 
     # Create visualizations
     

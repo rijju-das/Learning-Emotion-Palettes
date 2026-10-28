@@ -589,6 +589,14 @@ def main():
         help="Output directory for plots (default: outputs/color_tsne_regional)"
     )
     parser.add_argument(
+        "--features_output",
+        default=None,
+        help=(
+            "Path for the extracted feature archive "
+            "(default: <output>/image_palette_features_regional.npz)"
+        )
+    )
+    parser.add_argument(
         "--max_images_per_class",
         type=int,
         default=50,
@@ -671,6 +679,43 @@ def main():
         from .config import get_output_dir
         output_base_dir = get_output_dir("color_tsne_regional")
         output_base_dir.mkdir(parents=True, exist_ok=True)
+
+    features_output = (
+        Path(args.features_output)
+        if args.features_output
+        else output_base_dir / "image_palette_features_regional.npz"
+    )
+    features_output.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        features_output,
+        schema_version=np.array(1, dtype=np.int64),
+        image_features=np.asarray(image_features),
+        emotion_indices=np.asarray(emotions, dtype=np.int64),
+        class_names=np.asarray(class_names, dtype=str),
+        feature_names=np.asarray(
+            [
+                "weighted_mean_L",
+                "weighted_mean_a",
+                "weighted_mean_b",
+                "mean_importance",
+                "mean_importance_rank",
+            ],
+            dtype=str,
+        ),
+        extraction_mode=np.asarray("regional"),
+        dataset_name=np.asarray(args.dataset),
+        split=np.asarray(args.split),
+        checkpoint_path=np.asarray(str(checkpoint_path)),
+        csv_path=np.asarray(str(csv_path)),
+        image_root=np.asarray(str(paths.img_root)),
+        seed=np.array(args.seed, dtype=np.int64),
+        max_images_per_class=np.array(args.max_images_per_class, dtype=np.int64),
+        topk_colors=np.array(args.topk_colors, dtype=np.int64),
+        n_segments=np.array(args.n_segments, dtype=np.int64),
+        n_clusters=np.array(args.n_clusters, dtype=np.int64),
+        compactness=np.array(args.compactness, dtype=np.float64),
+    )
+    print(f"Saved extracted regional palette features to {features_output}")
 
     # Create visualizations
     
