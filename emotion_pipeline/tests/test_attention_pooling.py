@@ -13,7 +13,7 @@ from emotion_pipeline.extended_config import ExtendedTrainConfig
 from emotion_pipeline.models.dinov2_multitask_extended import create_model
 
 
-def test_pooling_type(model_type: str, num_queries: int = 4, num_heads: int = 8):
+def check_pooling_type(model_type: str, num_queries: int = 4, num_heads: int = 8):
     """Test a specific pooling mechanism."""
     print(f"\n{'='*60}")
     print(f"Testing: {model_type}")
@@ -126,7 +126,7 @@ def main():
 
     model_types = ["baseline", "multi_query", "hierarchical", "emotion_aware"]
     for model_type in model_types:
-        all_passed &= test_pooling_type(model_type)
+        all_passed &= check_pooling_type(model_type)
 
     all_passed &= test_parameter_collection()
 
