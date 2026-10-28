@@ -2,9 +2,10 @@ from .palette_builder_base import AbstractPaletteBuilder
 import numpy as np
 from sklearn.cluster import KMeans
 from skimage.color import rgb2lab, lab2rgb
+from .aligned_frequency import frequency_metadata, nearest_reference_ids
 
 class GlobalPaletteBuilder(AbstractPaletteBuilder):
-    def build(self, dataset, output_path, palette_k, global_k, topk_colors, sample_size, max_images_per_class, max_pixels_per_image, max_pixels_per_class):
+    def build(self, dataset, output_path, palette_k, global_k, topk_colors, sample_size, max_images_per_class, max_pixels_per_image, max_pixels_per_class, importance_weighting=True):
         from .prototype_palette import build_eval_transform, build_tensor_transform, collect_weighted_lab_samples, PrototypePalette
         rng = self.rng
         eval_tf = build_eval_transform(self.cfg.image_size)
@@ -13,24 +14,23 @@ class GlobalPaletteBuilder(AbstractPaletteBuilder):
         class_samples = {i: [] for i in range(len(self.class_names))}
         class_w = {i: [] for i in range(len(self.class_names))}
         class_counts = {i: 0 for i in range(len(self.class_names))}
-        # Initialize class-level cluster frequency tracker
-        class_cluster_freq = {i: np.zeros(global_k, dtype=np.int32) for i in range(len(self.class_names))}
+        partitions, references = self.prepare_aligned_frequency(
+            dataset, eval_tf, global_k, sample_size, max_images_per_class
+        )
 
-        for idx in range(len(dataset)):
-            img, y, _ = dataset[idx]
-            y = int(y.item())
-            if class_counts[y] >= max_images_per_class:
-                continue
+        for image_number, partition in enumerate(partitions, start=1):
+            if image_number == 1 or image_number % 25 == 0:
+                print(f"Global critic pass: {image_number}/{len(partitions)}", flush=True)
+            img, _, _ = dataset[partition.dataset_index]
+            y = partition.class_id
 
             img_proc = eval_tf(img)
             rgb01 = np.asarray(img_proc).astype(np.float32) / 255.0
             lab = rgb2lab(rgb01)
 
-            color_labels, _ = self.compute_global_color_kmeans(lab, k=global_k, sample_size=sample_size)
-            # Update class-level cluster frequency
-            uniq_global, cnt_global = np.unique(color_labels, return_counts=True)
-            for cluster_id, count in zip(uniq_global, cnt_global):
-                class_cluster_freq[y][cluster_id] += count
+            color_labels = nearest_reference_ids(
+                lab.reshape(-1, 3), partition.centers_lab
+            ).reshape(lab.shape[:2])
 
             drops, props = self.compute_global_color_drops(
                 model=self.model,
@@ -40,11 +40,10 @@ class GlobalPaletteBuilder(AbstractPaletteBuilder):
                 color_labels=color_labels,
                 tensor_tf=tensor_tf,
                 target_class=y,
-            )
+            ) if importance_weighting else (np.ones(len(partition.centers_lab)), partition.proportions)
 
-            # Normalize class-level frequency
-            freq_norm = class_cluster_freq[y] / (class_cluster_freq[y].sum() + 1e-8)
-            # Combine importance and class-level frequency
+            # Match local centroid colours to the frozen class reference.
+            freq_norm = references[y].for_local_centers(partition.centers_lab)[:len(drops)]
             combined_score = drops * freq_norm
             pos = np.where(combined_score > 0)[0]
             if pos.size == 0:
@@ -85,7 +84,7 @@ class GlobalPaletteBuilder(AbstractPaletteBuilder):
                 sample_w = sample_w[keep]
 
             k = min(palette_k, samples.shape[0])
-            km = KMeans(n_clusters=k, random_state=self.rng.integers(0, 10000), n_init=10)
+            km = KMeans(n_clusters=k, random_state=int(self.rng.integers(0, 10000)), n_init=10)
             labels = km.fit_predict(samples)
             centers = km.cluster_centers_
 
@@ -108,6 +107,9 @@ class GlobalPaletteBuilder(AbstractPaletteBuilder):
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
         npz = {"class_names": np.array(self.class_names, dtype=object)}
+        npz["importance_weighting"] = np.array(importance_weighting)
+        npz.update(frequency_metadata(partitions, references, self.class_names, self.seed))
+        npz["contributing_image_counts"] = np.array([class_counts[i] for i in range(len(self.class_names))])
         for name, pal in palettes.items():
             npz[f"{name}_centers"] = pal.centers_lab
             npz[f"{name}_weights"] = pal.weights
