@@ -1,224 +1,126 @@
-# Learning Emotion Palettes
+# Learning Emotion Palettes by Intervention
 
-This repo trains **scene emotion recognition** models and provides analysis tools to study **how color and semantics contribute** to perceived emotion in images.
+Code for the paper:
 
-Core ideas implemented in code:
-- **Emotion classification** (always) and optionally **Valence/Arousal (VA) regression** (multitask datasets).
-- DINOv2-based backbones with multiple training variants:
-	- **base**: simple head on top of DINOv2 features
-	- **extended**: two-phase training + regularization options
-	- **attention**: attention pooling variants (multi-query / hierarchical / emotion-aware)
-- Utilities to analyze model behavior:
-	- **XAI** (Integrated Gradients, Grad-CAM, SHAP-superpixels, attention rollout)
-	- **Color interventions** and **palette-transfer** (prototype palettes per emotion)
-	- **Palette/color importance** via ablation-style scoring
+> R. Das, M. Scanlon, and S. Dev. **Learning emotion palettes by intervention: Global and spatially grounded color prototypes for emotion-driven image recoloring.** *Computer Vision and Image Understanding*, 2026, 105028. https://doi.org/10.1016/j.cviu.2026.105028
 
-## Repo layout 
+The repository trains scene-emotion classifiers on a DINOv2 backbone, uses a trained classifier as an **emotion critic** to measure how chroma interventions change its emotion score, distills these importance signals into **global and regional emotion palette prototypes** in CIELAB space, and applies the prototypes for **palette-based, emotion-directed recoloring**.
 
-`emotion_pipeline` is the main **Python package** of this repository (not just a folder of scripts).
-It contains training, evaluation, analysis, and visualization modules that import each other using package-relative imports.
+The measured importance is a property of the trained critic. It is not a claim about human emotional response.
 
-That is why commands are usually run in module mode:
+## Contents
+
+| Path | Purpose |
+|---|---|
+| `emotion_pipeline/run_train_shared.py` | Train the emotion critics (Base, Extended, Attention variants) |
+| `emotion_pipeline/run_color_importance.py` | Global (K-means) and region-aware (superpixel) chroma-ablation analysis for a single image |
+| `emotion_pipeline/palette_transfer/` | Class-level color alignment, global and regional prototype builders, and palette transfer |
+| `emotion_pipeline/run_revision_evaluation.py` | **Evaluation used in the paper**: critic recognition and calibration, palette construction, factorial transfer comparison, and counterfactual controls |
+| `emotion_pipeline/models/`, `training/`, `eval/` | Model definitions, trainers, metrics, and interventions |
+| `emotion_pipeline/xai/`, `demo_xai.py` | Additional attribution visualizations (not part of the paper's results) |
+| `emotion_pipeline/tests/` | Unit tests |
+
+`emotion_pipeline` is a Python package, so entry points are run in module mode from the repository root, for example `python -m emotion_pipeline.run_train_shared`.
+
+## Installation
+
+Use Python 3.10 or later with a CUDA-enabled PyTorch installation matching your GPU (see [pytorch.org](https://pytorch.org)). Then install the remaining dependencies:
 
 ```bash
-python -m emotion_pipeline.<module_name>
+pip install numpy scipy pandas scikit-learn scikit-image pillow matplotlib seaborn tqdm captum grad-cam pytest
+pip install -r requirements-revision.txt
 ```
 
-For example:
+DINOv2 weights are loaded through `torch.hub` (`facebookresearch/dinov2`), and the LPIPS and DINO fidelity models are downloaded on first use.
 
-```bash
-python -m emotion_pipeline.run_train_shared
-python -m emotion_pipeline.run_analyze_training
-python -m emotion_pipeline.run_palette_transfer
-```
+## Datasets
 
-Using `-m` tells Python to execute the file as part of the `emotion_pipeline` package, so internal imports resolve correctly and behavior is consistent regardless of your current working directory.
+The image datasets are third-party resources and are **not redistributed** in this repository. Obtain them from their original authors:
 
-As a quick mental model:
-- `emotion_pipeline/` = package root
-- `run_*.py` files = runnable entry modules
-- `models/`, `training/`, `eval/`, `xai/`, `palette_transfer/` = reusable subpackages used by those entry modules
+- **EmoSet**: J. Yang et al., "EmoSet: A large-scale visual emotion dataset with rich attributes", ICCV 2023.
+- **Emotion6**: K.-C. Peng et al., "A mixed bag of emotions: Model, predict, and transfer emotion distributions", CVPR 2015.
+- **D-ViSA**: S. Kim et al., "D-ViSA: A dataset for detecting visual sentiment from art images", ICCV Workshops 2023.
 
-### Training entrypoint
-- `emotion_pipeline/run_train_shared.py`
-	- Unified training script for all datasets/variants.
-	- Uses `emotion_pipeline/config.py` to pick:
-		- `DATASET_NAME`: `emotion6`, `emotion_ori`, `dvisa`, `emoset_new`
-		- `TRAIN_VARIANT`: `base`, `extended`, `attention`
-		- `TASK_MODE`: `auto|multitask|emotion_only`
-	- **Important behavior**: the configured `paths.test_csv` is used as the **validation set during training** (for early stopping / best checkpoint selection). If you want a truly held-out test set, keep a separate CSV and evaluate after training (see below).
+Each dataset is described by an image root folder and CSV files that list image paths relative to that folder. Set these paths for your machine in `get_paths()` in `emotion_pipeline/config.py`, or pass a per-dataset JSON file to the evaluation runner with `--paths-json`. The helper scripts `split_emoset.py`, `split_emotion6_ori.py`, and `split_dvisa.py` create stratified CSV splits.
 
-### Configuration
-- `emotion_pipeline/config.py`
-	- Dataset paths (`img_root`, `train_csv`, `test_csv`) via `get_paths()`
-	- Default hyperparameters via `TrainConfig`
-	- Checkpoint + output roots:
-		- `checkpoints/<DATASET_NAME>/<run_name>/...`
-		- `outputs/<DATASET_NAME>/<category>/...`
-- `emotion_pipeline/extended_config.py`
-	- Adds probe-phase hyperparams, label smoothing, and attention-model selection knobs.
-- `emotion_pipeline/attention_config.py`
-	- Attention pooling model selection + attention-specific training knobs.
+Dataset keys used in the code: `emoset_new` (EmoSet-CT), `emotion6` (Emotion6-CT), and `dvisa` (D-ViSA).
 
-### Models
-- `emotion_pipeline/models/dinov2_multitask.py`
-	- Baseline DINOv2 model with:
-		- `emotion_head` (classification)
-		- `va_head` (regression)
-- `emotion_pipeline/models/dinov2_multitask_extended.py`
-	- Factory `create_model(...)` for:
-		- `baseline` (no attention pooling)
-		- `multi_query` (multi-query cross-attention pooling)
-		- `hierarchical` (hierarchical pooling)
-		- `emotion_aware` (emotion-aware spatial attention)
+## Reproducing the paper
 
-### Datasets
-Dataset registration is in `emotion_pipeline/dataset_registry.py`.
+### 1. Train the critics
 
-- `emotion_pipeline/data/emoset_new.py` (`EmoSetNewDataset`)
-	- Emotion-only dataset (VA targets are zeros to keep tensor shapes consistent).
-	- Expects CSV columns at minimum: `image_path`, `emotion`.
-- `emotion_pipeline/data/emotion6.py` (`Emotion6Dataset`) and `emotion_pipeline/data/dvisa.py` (`DVisaDataset`)
-	- Multitask datasets (emotion + VA).
-
-### Trainers and metrics
-- `emotion_pipeline/training/emotion_trainer.py` (`EmotionTrainer`)
-	- Emotion-only training loop.
-	- Best checkpoint is selected by **validation macro-F1**.
-- `emotion_pipeline/training/multitask_trainer.py` (`MultiTaskTrainer`)
-	- Multitask training loop (emotion + VA).
-	- Best score is a combined objective (emotion F1 with VA penalty).
-- `emotion_pipeline/eval/metrics.py`
-	- `accuracy`, `macro_f1`, `rmse_va`.
-
-
-### Palette transfer & prototypes
-- `emotion_pipeline/run_palette_transfer.py`
-    - `build`: builds per-emotion prototype palettes (global or regional) from a dataset split.
-    - `transfer`: recolors a target image towards all target emotions’ prototype palettes, saving a multi-emotion preview grid (composite only).
-    - Output directory is set automatically based on prototype type (global/regional).
-- All palette transfer and preview logic is unified in `emotion_pipeline/palette_transfer/importance_transfer.py`.
-- `emotion_pipeline/palette_transfer/prototype_palette.py` is legacy and not used for transfer/preview.
-- Visualization: `emotion_pipeline/visualize_prototypes.py` provides scripts to visualize and compare palette features (colorfulness, chroma, brightness, etc.) for journal-quality figures.
-
-### XAI (explainability)
-- `emotion_pipeline/demo_xai.py`
-	- Loads a trained checkpoint and generates multiple attribution visualizations.
-- `emotion_pipeline/xai/`
-	- Explainers: integrated gradients, grad-cam variants, SHAP-superpixels, attention rollout, etc.
-
-### Color analysis utilities
-- `emotion_pipeline/run_color_importance.py`
-	- Extracts global and regional colour evidence and measures how palette interventions affect the critic score.
-- `emotion_pipeline/eval/palette_ablation_experiments.py`
-	- Runs the parameter, baseline, and qualitative palette-transfer evaluations used for the final analysis.
-
-### Dataset splitting helpers
-- `emotion_pipeline/split_emoset.py`
-	- Stratified 3-way split (train/val/test) for EmoSet-style CSVs.
-- `emotion_pipeline/split_dvisa.py`
-	- Stratified train/test split for D-ViSA CSVs.
-- `emotion_pipeline/split_emotion6_ori.py`
-	- Stratified split for the original Emotion6 ground truth.
-
-## Datasets supported
-
-You select datasets by setting `DATASET_NAME` in `emotion_pipeline/config.py`.
-
-- `emotion6`: processed Emotion6 split CSVs (multitask)
-- `emotion_ori`: original Emotion6 dataset folder/CSV (multitask)
-- `dvisa`: D-ViSA (multitask)
-- `emoset_new`: EmoSet (emotion-only)
-
-Each dataset uses:
-- an `img_root` folder containing images
-- one or more CSVs referencing images relative to `img_root`
-
-## How to run
-
-###  Train
-
-Edit `emotion_pipeline/config.py` and set:
-- `DATASET_NAME`
-- `TRAIN_VARIANT` (`base|extended|attention`)
-- (optional) `TASK_MODE` (`auto` is usually fine)
-
-Then run:
+In `emotion_pipeline/config.py`, set `DATASET_NAME` (`emoset_new`, `emotion6`, or `dvisa`) and `TRAIN_VARIANT` (`base`, `extended`, or `attention`), then run:
 
 ```bash
 python -m emotion_pipeline.run_train_shared
 ```
 
-Outputs:
-- Checkpoints:
-	- `checkpoints/<dataset>/<variant>/best_model.pt`
-	- `checkpoints/<dataset>/<variant>/final_model.pt`
-- Training curves/state (pickled) saved alongside checkpoints.
+Weights are written to `checkpoints/<dataset>/<variant>/best_model.pt`. The weights with the best validation performance are used for all evaluations. The Attention critic trained on EmoSet-CT is the critic used for palette construction and transfer.
 
-###  Build palette prototypes + run palette transfer
+Note that the CSV configured as `test_csv` is used for validation and model selection during training. For EmoSet-CT, a separate held-out test split is used for the reported results; for Emotion6-CT and D-ViSA, the reported results are selection-validation results, as stated in the paper.
 
-Build prototypes:
+### 2. Run the evaluation
+
+Run on a GPU node from the repository root. First check paths, splits, and checkpoints without running any model:
 
 ```bash
-python -m emotion_pipeline.run_palette_transfer build \
-    --dataset emoset_new \
-    --split train \
-    --output outputs/emoset_new/palette_prototypes/prototypes_global.npz
+bash run_revision_evaluation.sh --mode full \
+  --datasets emoset_new \
+  --critic-datasets emoset_new emotion6 dvisa \
+  --output-dir outputs/paper_evaluation \
+  --preflight-only
 ```
 
-Transfer palettes and generate a multi-emotion preview:
+Then repeat the same command without `--preflight-only` to start the evaluation. This runs, with seed 42 by default:
 
-```bash
-python -m emotion_pipeline.run_palette_transfer transfer \
-    --prototype outputs/emoset_new/palette_prototypes/prototypes_global.npz \
-    --image amusement/amusement_06284.jpg
-```
+- recognition and calibration for all nine critics (three variants on each of three datasets), with 95% class-stratified bootstrap confidence intervals;
+- global and regional, frequency-only and importance-derived palette construction from the first 50 training images per class;
+- the 2 × 2 × 2 factorial transfer comparison and the nearest-neighbor controls on 80 EmoSet-CT test images, each recolored toward the seven other emotions (560 source–target pairs per method);
+- the counterfactual chroma controls.
 
-This will save a composite preview grid for all target emotions in an output directory automatically named by prototype type (e.g., `outputs/emoset_new/palette_transfer/transfer_global`).
+A quick pilot run is available with `--mode pilot`. Detailed stage definitions, sample sizes, and output files are documented in `REVISION_COMBINED_RUNNER.md`.
 
-#### Visualize and compare palette features
+### 3. Single-image analysis and recoloring (optional)
 
-To visualize palette colorfulness, chroma, brightness, and other features for each emotion (for journal figures):
-
-```bash
-python emotion_pipeline/visualize_prototypes.py
-```
-This will save bar plots and radar plots comparing palette features across emotions.
-
-###  Run XAI (attribution visualizations)
-
-```bash
-python -m emotion_pipeline.demo_xai
-```
-
-This writes PNGs under `outputs/<dataset>/attention/xai/`.
-
-###  Run colour-importance analysis
+Color-importance analysis for one image:
 
 ```bash
 python -m emotion_pipeline.run_color_importance --image path/to/image.jpg
 ```
 
-###  Run the palette-transfer evaluation
+Build prototype palettes and recolor an image toward every target emotion:
 
 ```bash
-python -m emotion_pipeline.eval.palette_ablation_experiments \
-    --dataset emoset_new \
-    --mode all \
-    --n_images 80 \
-    --seed 42
+python -m emotion_pipeline.run_palette_transfer build \
+    --dataset emoset_new --split train \
+    --output outputs/emoset_new/palette_prototypes/prototypes_global.npz
+
+python -m emotion_pipeline.run_palette_transfer transfer \
+    --prototype outputs/emoset_new/palette_prototypes/prototypes_global.npz \
+    --image path/to/image.jpg
 ```
 
-Repeat the evaluation with seeds 42 to 46 to reproduce the five-seed analysis described in `ARTIFACTS.md`.
+## Tests
 
-## Notes / assumptions
+```bash
+python -m pytest emotion_pipeline/tests
+```
 
-- Models use `torch.hub.load("facebookresearch/dinov2", ...)` to load DINOv2. The first run typically downloads weights.
-- GPU is used automatically when available (`device = "cuda" if torch.cuda.is_available() else "cpu"`).
-- EmoSet is emotion-only in this codebase: VA targets are set to zeros by the dataset loader.
+## Citation
 
-## Testing
+If you use this code, please cite:
 
-There are lightweight tests at the repo root:
-- `emotion_pipeline/tests/test_attention_models.py`
-- `emotion_pipeline/tests/test_attention_pooling.py`
+```bibtex
+@article{das2026learning,
+  title   = {Learning emotion palettes by intervention: Global and spatially grounded color prototypes for emotion-driven image recoloring},
+  author  = {Das, Riju and Scanlon, Mark and Dev, Soumyabrata},
+  journal = {Computer Vision and Image Understanding},
+  pages   = {105028},
+  year    = {2026},
+  doi     = {10.1016/j.cviu.2026.105028}
+}
+```
+
+## Acknowledgments
+
+This research was conducted with the financial support of Science Foundation Ireland under Grant Agreement No. 13/RC/2106\_P2 at the ADAPT SFI Research Centre at University College Dublin.
